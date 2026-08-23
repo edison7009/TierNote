@@ -1615,11 +1615,10 @@ mod tests {
     #[test]
     fn media_skill_never_saves_a_placeholder_after_transcription_failure() {
         assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("Stop without writing a file"));
-        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("call `web_fetch` first"));
-        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("Reddit, Weibo, Toutiao, Baijiahao"));
-        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("For an X/Twitter status"));
-        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("hasPlayableMedia"));
-        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("yt-dlp may support the source"));
+        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("call `read_source` once"));
+        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("TierNote owns webpage"));
+        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("do not choose a route"));
+        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("absolute local media path"));
         assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("Directory Structure Rules"));
         assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("in `directory`"));
         assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("reserved for downloaded source media"));

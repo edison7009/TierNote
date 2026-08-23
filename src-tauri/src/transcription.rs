@@ -1134,16 +1134,12 @@ pub fn prefers_media_transcription(url: &reqwest::Url) -> bool {
         "iesdouyin.com",
         "kuaishou.com",
         "gifshow.com",
-        "xiaohongshu.com",
-        "xhslink.com",
         "youku.com",
         "tudou.com",
         "iqiyi.com",
         "v.qq.com",
         "video.qq.com",
         "weishi.qq.com",
-        "instagram.com",
-        "facebook.com",
         "fb.watch",
         "vimeo.com",
         "dailymotion.com",
@@ -1163,6 +1159,13 @@ pub fn prefers_media_transcription(url: &reqwest::Url) -> bool {
     ]
     .iter()
     .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")));
+    let path = url.path().to_ascii_lowercase();
+    let path_media = ((host == "instagram.com" || host.ends_with(".instagram.com"))
+        && (path.starts_with("/reel/") || path.starts_with("/reels/")))
+        || ((host == "facebook.com" || host.ends_with(".facebook.com"))
+            && (path.starts_with("/reel/")
+                || path.starts_with("/watch/")
+                || path.contains("/videos/")));
     let media_extension = url
         .path_segments()
         .and_then(Iterator::last)
@@ -1188,7 +1191,7 @@ pub fn prefers_media_transcription(url: &reqwest::Url) -> bool {
                     | "webm"
             )
         });
-    known_media_host || media_extension
+    known_media_host || path_media || media_extension
 }
 
 fn is_douyin_url(url: &reqwest::Url) -> bool {
@@ -2814,6 +2817,9 @@ mod tests {
         for source in [
             "https://example.com/article",
             "https://x.com/tiernote/status/2091353081376055711",
+            "https://www.xiaohongshu.com/explore/example",
+            "https://www.instagram.com/p/example/",
+            "https://www.facebook.com/example/posts/123",
             "https://youtube.com.evil.example/article",
         ] {
             let url = reqwest::Url::parse(source).expect("fixture URL should parse");

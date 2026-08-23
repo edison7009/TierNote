@@ -8,15 +8,14 @@ description: Read public articles and social posts or transcribe public audio, v
 Use TierNote's shared media runtime. Never install a downloader, speech engine, or model from this skill.
 
 1. Extract one public URL or absolute local media path from the request.
-2. For a local media path or a clearly playable media link such as YouTube, Bilibili, Douyin, TikTok, Xiaohongshu, Instagram Reels, Vimeo, Twitch, SoundCloud, or a direct audio/video file, call `transcribe_media` with the configured recognition mode.
-3. For an X/Twitter status, call `web_fetch` first. Use substantial returned prose when `isArticle` is true or `hasPlayableMedia` is false. When `hasPlayableMedia` is true and `isArticle` is false, call `transcribe_media` and combine the post context with the transcript.
-4. For Reddit, Weibo, Toutiao, Baijiahao, another webpage, or an unfamiliar public URL, call `web_fetch` first. If webpage reading fails or returns no substantial readable prose, call `transcribe_media` once because yt-dlp may support the source even when TierNote has no site-specific adapter.
-5. Stop without writing a file if neither reading nor transcription returns usable source text. A login page, navigation text, error page, metadata alone, or an empty transcript is not usable source text.
-6. Edit the article, post, or transcript into a faithful, comfortable reading experience using the rules below.
-7. Derive the title from the edited note, not by copying the source's original headline.
-8. Choose the note destination from the user's enabled Directory Structure Rules when they are present. Pass the selected literal folder name in `directory`; do not invent a category or save the note in `Downloads`, which is reserved for downloaded source media. If the user explicitly requested another destination, follow that request. If no directory rules are available, omit both `directory` and `path` so the note stays in the workspace root.
-9. Call `save_note` once with the concise title, polished Markdown body, and chosen destination. For a public URL, also pass that URL in `sources`. Never reuse or overwrite an older note merely because it has the same source.
-10. Return only the polished body text. Do not mention the runtime, model, API, source URL, file path, recognition errors, editing process, or completion status.
+2. For a public URL, call `read_source` once with the configured recognition mode. TierNote owns webpage, platform API, and media-transcription routing; do not choose a route from the site's name or call a second source-reading tool yourself.
+3. For an absolute local media path, call `transcribe_media` with the configured recognition mode.
+4. Stop without writing a file if reading or transcription returns no usable source text. A login page, navigation text, error page, metadata alone, or an empty transcript is not usable source text.
+5. Edit the article, post, or transcript into a faithful, comfortable reading experience using the rules below.
+6. Derive the title from the edited note, not by copying the source's original headline.
+7. Choose the note destination from the user's enabled Directory Structure Rules when they are present. Pass the selected literal folder name in `directory`; do not invent a category or save the note in `Downloads`, which is reserved for downloaded source media. If the user explicitly requested another destination, follow that request. If no directory rules are available, omit both `directory` and `path` so the note stays in the workspace root.
+8. Call `save_note` once with the concise title, polished Markdown body, and chosen destination. For a public URL, also pass that URL in `sources`. Never reuse or overwrite an older note merely because it has the same source.
+9. Return only the polished body text. Do not mention the runtime, model, API, source URL, file path, recognition errors, editing process, or completion status.
 
 ## Short-title contract
 

@@ -86,45 +86,98 @@ struct FirecrawlMetadata {
 
 pub async fn read_url(url: &Url, settings: &WebReaderSettings) -> Result<WebReaderPage, String> {
     super::validate_public_url(url)?;
-    let platform_error = if let Some((handle, status_id)) = x_status_target(url) {
+    let mut errors = Vec::new();
+    if let Some((handle, status_id)) = x_status_target(url) {
         match fetch_fxtwitter(url, &handle, &status_id).await {
             Ok(page) => return Ok(page),
-            Err(error) => Some(error),
+            Err(error) => errors.push(format!("X reader: {error}")),
         }
-    } else {
-        None
-    };
-    let normalized = settings.normalized();
-    let primary = match normalized.provider.as_str() {
-        "firecrawl" => fetch_firecrawl(url, &normalized).await,
-        "jina" => fetch_jina(url, &normalized).await,
-        _ => fetch_direct(url).await,
-    };
-
-    match primary {
-        Ok(page) => Ok(page),
-        Err(primary_error) if normalized.provider != "direct" => match fetch_direct(url).await {
-            Ok(mut page) => {
-                page.provider = format!("{}+direct-fallback", normalized.provider);
-                Ok(page)
-            }
-            Err(fallback_error) => Err(format!(
-                "{} reader failed: {}; direct fallback failed: {}",
-                normalized.provider, primary_error, fallback_error
-            )),
-        },
-        Err(error) => Err(match platform_error {
-            Some(platform_error) => {
-                format!("platform reader failed: {platform_error}; webpage reader failed: {error}")
-            }
-            None => error,
-        }),
     }
+
+    let normalized = settings.normalized();
+    if normalized.provider == "firecrawl" {
+        match fetch_firecrawl(url, &normalized).await {
+            Ok(page) => return Ok(page),
+            Err(error) => errors.push(format!("Firecrawl: {error}")),
+        }
+    } else if normalized.provider == "jina" {
+        match fetch_jina(url, &normalized).await {
+            Ok(page) => return Ok(page),
+            Err(error) => errors.push(format!("Jina Reader: {error}")),
+        }
+    }
+
+    match fetch_direct(url).await {
+        Ok(page) => return Ok(page),
+        Err(error) => errors.push(format!("direct reader: {error}")),
+    }
+
+    if normalized.provider != "jina" {
+        let jina = WebReaderSettings {
+            provider: "jina".to_string(),
+            base_url: DEFAULT_JINA_URL.to_string(),
+            api_key: String::new(),
+        };
+        match fetch_jina(url, &jina).await {
+            Ok(page) => return Ok(page),
+            Err(error) => errors.push(format!("Jina Reader fallback: {error}")),
+        }
+    }
+
+    Err(errors.join("; "))
+}
+
+fn reader_content_is_usable(content: &str) -> bool {
+    let compact = content.split_whitespace().collect::<Vec<_>>().join(" ");
+    if compact
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .count()
+        < 60
+    {
+        return false;
+    }
+    let sample = compact
+        .chars()
+        .take(4_000)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let blocked = (sample.contains("warning:") && sample.contains("target url returned error"))
+        || sample.contains("title: just a moment")
+        || sample.contains("performing security verification")
+        || (sample.contains("attention required") && sample.contains("cloudflare"))
+        || sample.contains("javascript is not available")
+        || sample.contains("enable javascript and cookies to continue")
+        || sample.contains("please verify you are human");
+    !blocked
+}
+
+fn ensure_usable_reader_content(content: String, provider: &str) -> Result<String, String> {
+    if reader_content_is_usable(&content) {
+        Ok(content)
+    } else {
+        Err(format!(
+            "{provider} returned no substantial readable content"
+        ))
+    }
+}
+
+fn jina_title(content: &str, url: &Url) -> String {
+    content
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("Title:"))
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| url.host_str().unwrap_or("Web source"))
+        .to_string()
 }
 
 async fn fetch_direct(url: &Url) -> Result<WebReaderPage, String> {
     let fetch_url = direct_reader_url(url);
-    let content = super::fetch_capture_source(&fetch_url).await?;
+    let content = ensure_usable_reader_content(
+        super::fetch_capture_source(&fetch_url).await?,
+        "The webpage",
+    )?;
     Ok(WebReaderPage {
         title: url.host_str().unwrap_or("Web source").to_string(),
         content,
@@ -335,8 +388,27 @@ async fn fetch_fxtwitter(
     handle: &str,
     status_id: &str,
 ) -> Result<WebReaderPage, String> {
-    let endpoint = Url::parse(&format!("{FXTWITTER_API_ROOT}/{handle}/status/{status_id}"))
-        .map_err(|_| "Could not build the FxTwitter API URL".to_string())?;
+    let v2_endpoint = Url::parse(&format!("{FXTWITTER_API_ROOT}/2/status/{status_id}"))
+        .map_err(|_| "Could not build the FxTwitter v2 API URL".to_string())?;
+    match fetch_fxtwitter_endpoint(source_url, v2_endpoint).await {
+        Ok(page) => Ok(page),
+        Err(v2_error) => {
+            let legacy_endpoint =
+                Url::parse(&format!("{FXTWITTER_API_ROOT}/{handle}/status/{status_id}"))
+                    .map_err(|_| "Could not build the FxTwitter legacy API URL".to_string())?;
+            fetch_fxtwitter_endpoint(source_url, legacy_endpoint)
+                .await
+                .map_err(|legacy_error| {
+                    format!("v2 failed: {v2_error}; legacy failed: {legacy_error}")
+                })
+        }
+    }
+}
+
+async fn fetch_fxtwitter_endpoint(
+    source_url: &Url,
+    endpoint: Url,
+) -> Result<WebReaderPage, String> {
     let client = reqwest::Client::builder()
         .timeout(READER_TIMEOUT)
         .user_agent(concat!("TierNote/", env!("CARGO_PKG_VERSION")))
@@ -431,6 +503,7 @@ async fn fetch_firecrawl(url: &Url, settings: &WebReaderSettings) -> Result<WebR
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .ok_or_else(|| "Firecrawl returned empty page content".to_string())?;
+    let content = ensure_usable_reader_content(content, "Firecrawl")?;
     let metadata = data.metadata;
     let title = metadata
         .as_ref()
@@ -482,12 +555,13 @@ async fn fetch_jina(url: &Url, settings: &WebReaderSettings) -> Result<WebReader
     if !status.is_success() {
         return Err(format!("Jina Reader returned HTTP {status}"));
     }
-    let content = String::from_utf8_lossy(&body).trim().to_string();
-    if content.is_empty() {
-        return Err("Jina Reader returned empty page content".to_string());
-    }
+    let content = ensure_usable_reader_content(
+        String::from_utf8_lossy(&body).trim().to_string(),
+        "Jina Reader",
+    )?;
+    let title = jina_title(&content, url);
     Ok(WebReaderPage {
-        title: url.host_str().unwrap_or("Web source").to_string(),
+        title,
         content: super::truncate_utf8(&content, super::MAX_CAPTURE_SOURCE_BYTES),
         source_url: url.to_string(),
         provider: "jina".to_string(),
@@ -538,6 +612,21 @@ mod tests {
         .normalized();
         assert_eq!(direct.provider, "direct");
         assert_eq!(direct.api_key, "key");
+    }
+
+    #[test]
+    fn reader_quality_gate_rejects_block_pages_and_accepts_prose() {
+        let prose = "This source contains a complete explanation with concrete evidence, context, limitations, and enough readable detail to create a faithful note.";
+        assert!(reader_content_is_usable(prose));
+        assert!(!reader_content_is_usable(
+            "Title: Just a moment. Performing security verification. Please verify you are human before continuing to the requested article."
+        ));
+        assert!(!reader_content_is_usable(
+            "Warning: Target URL returned error 403. This page could not be accessed and no source article text was returned by the reader."
+        ));
+        assert!(!reader_content_is_usable(
+            "JavaScript is not available. We have detected that JavaScript is disabled in this browser. Please enable JavaScript and cookies to continue."
+        ));
     }
 
     #[test]
@@ -593,7 +682,7 @@ mod tests {
         let source = Url::parse("https://x.com/writer/status/2091353081376055711").unwrap();
         let payload = serde_json::json!({
             "code": 200,
-            "tweet": {
+            "status": {
                 "author": { "name": "Writer", "screen_name": "writer" },
                 "created_at": "Sun Aug 23 02:33:24 +0000 2026",
                 "article": {

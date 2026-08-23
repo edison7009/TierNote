@@ -3304,6 +3304,9 @@ pub(crate) fn validate_public_url(url: &reqwest::Url) -> Result<(), String> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err("Only public HTTP and HTTPS links are supported".to_string());
     }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("Links with embedded credentials cannot be imported".to_string());
+    }
 
     let host = url
         .host_str()
@@ -3461,59 +3464,69 @@ fn capture_user_agent(host: &str) -> &'static str {
     }
 }
 
+fn capture_redirect_target(current: &reqwest::Url, location: &str) -> Result<reqwest::Url, String> {
+    let target = current
+        .join(location)
+        .map_err(|_| "The webpage returned an invalid redirect".to_string())?;
+    validate_public_url(&target)?;
+    Ok(target)
+}
+
 async fn fetch_capture_source(url: &reqwest::Url) -> Result<String, String> {
     use std::net::ToSocketAddrs;
 
     validate_public_url(url)?;
-    let source_host = url
-        .host_str()
-        .ok_or_else(|| "The source URL has no host".to_string())?
-        .to_ascii_lowercase();
-    let port = url
-        .port_or_known_default()
-        .ok_or_else(|| "The source URL has no usable port".to_string())?;
-    let mut builder = reqwest::Client::builder()
-        .timeout(Duration::from_secs(35))
-        .user_agent(capture_user_agent(&source_host))
-        .redirect(reqwest::redirect::Policy::custom({
-            let source_host = source_host.clone();
-            move |attempt| {
-                let same_host = attempt
-                    .url()
-                    .host_str()
-                    .is_some_and(|host| host.eq_ignore_ascii_case(&source_host));
-                if same_host
-                    && validate_public_url(attempt.url()).is_ok()
-                    && attempt.previous().len() < 5
-                {
-                    attempt.follow()
-                } else {
-                    attempt.stop()
-                }
+    let mut current_url = url.clone();
+    let mut redirect_count = 0;
+    let mut response = loop {
+        validate_public_url(&current_url)?;
+        let current_host = current_url
+            .host_str()
+            .ok_or_else(|| "The source URL has no host".to_string())?
+            .to_ascii_lowercase();
+        let port = current_url
+            .port_or_known_default()
+            .ok_or_else(|| "The source URL has no usable port".to_string())?;
+        let mut builder = reqwest::Client::builder()
+            .timeout(Duration::from_secs(35))
+            .user_agent(capture_user_agent(&current_host))
+            .redirect(reqwest::redirect::Policy::none());
+        if current_host.parse::<std::net::IpAddr>().is_err() {
+            let addresses = (current_host.as_str(), port)
+                .to_socket_addrs()
+                .map_err(|error| format!("Could not resolve the webpage host: {error}"))?
+                .collect::<Vec<_>>();
+            if addresses.is_empty()
+                || addresses
+                    .iter()
+                    .any(|address| blocked_capture_address(address.ip()))
+            {
+                return Err("Local network links cannot be imported".to_string());
             }
-        }));
-    if source_host.parse::<std::net::IpAddr>().is_err() {
-        let addresses = (source_host.as_str(), port)
-            .to_socket_addrs()
-            .map_err(|error| format!("Could not resolve the webpage host: {error}"))?
-            .collect::<Vec<_>>();
-        if addresses.is_empty()
-            || addresses
-                .iter()
-                .any(|address| blocked_capture_address(address.ip()))
-        {
-            return Err("Local network links cannot be imported".to_string());
+            builder = builder.resolve(&current_host, addresses[0]);
         }
-        builder = builder.resolve(&source_host, addresses[0]);
-    }
-    let client = builder
-        .build()
-        .map_err(|error| format!("Could not create the webpage client: {error}"))?;
-    let mut response = client
-        .get(url.clone())
-        .send()
-        .await
-        .map_err(|error| format!("Could not read the webpage: {error}"))?;
+        let client = builder
+            .build()
+            .map_err(|error| format!("Could not create the webpage client: {error}"))?;
+        let response = client
+            .get(current_url.clone())
+            .send()
+            .await
+            .map_err(|error| format!("Could not read the webpage: {error}"))?;
+        if !response.status().is_redirection() {
+            break response;
+        }
+        if redirect_count >= 5 {
+            return Err("The webpage redirected too many times".to_string());
+        }
+        let location = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .ok_or_else(|| "The webpage returned a redirect without a destination".to_string())?;
+        current_url = capture_redirect_target(&current_url, location)?;
+        redirect_count += 1;
+    };
     if !response.status().is_success() {
         return Err(format!("The webpage returned HTTP {}", response.status()));
     }
@@ -3695,47 +3708,87 @@ fn parse_capture_draft(response: &str, source_url: Option<String>) -> Result<Cap
     Ok(draft)
 }
 
-async fn transcribe_capture_url(
-    request: &PrepareCaptureRequest,
+async fn transcribe_public_source(
     url: &reqwest::Url,
+    mode: &str,
+    locale: &str,
+    knowledge_root: &Path,
 ) -> Result<String, String> {
-    let mode = request.transcription_mode.as_deref().unwrap_or("api");
     let config = load_transcription_config()?
         .ok_or_else(|| "Configure audio transcription first".to_string())?;
-    let transcript = transcription::transcribe_media_url(
-        url,
-        mode,
-        &config,
-        &request.locale,
-        Path::new(&request.knowledge_root),
-    )
-    .await?;
+    let transcript =
+        transcription::transcribe_media_url(url, mode, &config, locale, knowledge_root).await?;
     if transcript.trim().is_empty() {
         return Err("Audio transcription returned no text".to_string());
     }
     Ok(format!("Source transcript:\n{}", transcript.trim()))
 }
 
-async fn read_capture_url(
-    request: &PrepareCaptureRequest,
+pub(crate) async fn read_public_source(
     url: &reqwest::Url,
-) -> Result<String, String> {
+    web_settings: &web_reader::WebReaderSettings,
+    mode: &str,
+    locale: &str,
+    knowledge_root: &Path,
+) -> Result<web_reader::WebReaderPage, String> {
+    let transcribe = || transcribe_public_source(url, mode, locale, knowledge_root);
     if transcription::prefers_media_transcription(url) {
-        return transcribe_capture_url(request, url).await;
+        return match transcribe().await {
+            Ok(content) => Ok(web_reader::WebReaderPage {
+                title: url.host_str().unwrap_or("Media source").to_string(),
+                content,
+                source_url: url.to_string(),
+                provider: "yt-dlp+transcription".to_string(),
+                is_article: false,
+                has_playable_media: true,
+            }),
+            Err(media_error) => web_reader::read_url(url, web_settings)
+                .await
+                .map_err(|web_error| {
+                    format!(
+                        "Could not transcribe this media ({media_error}) or read its webpage ({web_error})"
+                    )
+                }),
+        };
     }
-    match web_reader::read_url(url, &request.web_reader).await {
-        Ok(page) if page.has_playable_media && !page.is_article => {
-            let transcript = transcribe_capture_url(request, url).await?;
-            Ok(format!("{}\n\n{}", page.content.trim(), transcript))
+    match web_reader::read_url(url, web_settings).await {
+        Ok(mut page) if page.has_playable_media && !page.is_article => {
+            let transcript = transcribe().await?;
+            page.content = format!("{}\n\n{}", page.content.trim(), transcript);
+            page.provider = format!("{}+transcription", page.provider);
+            Ok(page)
         }
-        Ok(page) => Ok(page.content),
-        Err(web_error) => match transcribe_capture_url(request, url).await {
-            Ok(transcript) => Ok(transcript),
+        Ok(page) => Ok(page),
+        Err(web_error) => match transcribe().await {
+            Ok(content) => Ok(web_reader::WebReaderPage {
+                title: url.host_str().unwrap_or("Media source").to_string(),
+                content,
+                source_url: url.to_string(),
+                provider: "yt-dlp+transcription".to_string(),
+                is_article: false,
+                has_playable_media: true,
+            }),
             Err(media_error) => Err(format!(
                 "Could not read this link as a webpage ({web_error}) or playable media ({media_error})"
             )),
         },
     }
+}
+
+async fn read_capture_url(
+    request: &PrepareCaptureRequest,
+    url: &reqwest::Url,
+) -> Result<String, String> {
+    let mode = request.transcription_mode.as_deref().unwrap_or("api");
+    read_public_source(
+        url,
+        &request.web_reader,
+        mode,
+        &request.locale,
+        Path::new(&request.knowledge_root),
+    )
+    .await
+    .map(|page| page.content)
 }
 
 #[tauri::command]
@@ -5989,6 +6042,7 @@ mod tests {
             "http://192.168.1.4/private",
             "http://localhost/private",
             "http://device.local/private",
+            "https://user:secret@example.com/private",
         ] {
             let url = reqwest::Url::parse(source).expect("fixture should be a valid URL");
             assert!(
@@ -5999,6 +6053,16 @@ mod tests {
         let public =
             reqwest::Url::parse("https://example.com/article").expect("fixture should be valid");
         assert!(validate_public_url(&public).is_ok());
+    }
+
+    #[test]
+    fn capture_redirects_allow_public_hosts_and_reject_private_targets() {
+        let current = reqwest::Url::parse("https://short.example/source").unwrap();
+        let public = capture_redirect_target(&current, "https://article.example/read").unwrap();
+        assert_eq!(public.as_str(), "https://article.example/read");
+        assert!(capture_redirect_target(&current, "http://127.0.0.1/private").is_err());
+        assert!(capture_redirect_target(&current, "http://device.local/private").is_err());
+        assert!(capture_redirect_target(&current, "//user:secret@example.com/private").is_err());
     }
 
     #[test]
