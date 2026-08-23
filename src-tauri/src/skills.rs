@@ -1620,7 +1620,9 @@ mod tests {
         assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("For an X/Twitter status"));
         assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("hasPlayableMedia"));
         assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("yt-dlp may support the source"));
-        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("without `path`"));
+        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("Directory Structure Rules"));
+        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("in `directory`"));
+        assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("reserved for downloaded source media"));
         assert!(BUILTIN_MEDIA_SKILL_PROMPT.contains("Never install a downloader"));
     }
 

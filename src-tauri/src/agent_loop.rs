@@ -303,6 +303,7 @@ pub fn create_session_map() -> SharedSessionMap {
 
 fn my_info_section_path(section: &str, locale: &str) -> Option<String> {
     let path = match section {
+        "directory" => "plans/directory-structure.md",
         "supplements" => "plans/supplements.md",
         "exercise" => "plans/exercise.md",
         "experience" => "plans/experience.md",
@@ -314,6 +315,43 @@ fn my_info_section_path(section: &str, locale: &str) -> Option<String> {
         Some(path.replace(".md", ".en.md"))
     } else {
         Some(path.to_string())
+    }
+}
+
+fn directory_structure_rules_context(
+    my_info_root: &Path,
+    locale: &str,
+    enabled_paths: Option<&[String]>,
+) -> String {
+    let Some(relative_path) = my_info_section_path("directory", locale) else {
+        return String::new();
+    };
+    if let Some(paths) = enabled_paths {
+        if !paths.iter().any(|path| path == &relative_path) {
+            return String::new();
+        }
+    }
+    let Ok(contents) = fs::read_to_string(my_info_root.join(&relative_path)) else {
+        return String::new();
+    };
+    let contents = contents.trim();
+    if contents.is_empty() {
+        return String::new();
+    }
+    let contents = contents.chars().take(6_000).collect::<String>();
+    if locale == "en" {
+        format!(
+            "\n\n## USER DIRECTORY STRUCTURE RULES\n\
+             These editable rules belong to the user. Apply them when creating or organizing \
+             workspace files. The user's explicit instruction in the current request takes priority.\n\
+             {contents}"
+        )
+    } else {
+        format!(
+            "\n\n## 用户目录架构规则\n\
+             以下可编辑规则属于用户。创建或整理工作区文件时应遵守；当前请求中用户明确指定的目录优先。\n\
+             {contents}"
+        )
     }
 }
 
@@ -368,10 +406,12 @@ fn build_user_profile_context(
             context_budget,
         ),
     };
-    if context.trim().is_empty() && always_on.trim().is_empty() {
+    let directory_rules = directory_structure_rules_context(my_info_root, locale, enabled_paths);
+    if context.trim().is_empty() && always_on.trim().is_empty() && directory_rules.trim().is_empty()
+    {
         return String::new();
     }
-    let context = format!("{always_on}{context}");
+    let context = format!("{always_on}{context}{directory_rules}");
     if locale == "en" {
         format!("\n\n## RELEVANT PERSONAL CONTEXT\n{context}")
     } else {
@@ -402,11 +442,13 @@ fn build_system_prompt(locale: &str) -> String {
          Treat the selected workspace as your only default writable directory. Never choose or invent \
          another writable directory; only read an outside path when the user explicitly supplies it. \
          When the user explicitly wants to record or save a note, use save_note with a non-empty 'title' \
-         and 'content'. It saves to the workspace root unless the user requests a relative Markdown path. \
+         and 'content'. It saves to the workspace root unless the user requests a relative Markdown path \
+         or enabled user directory structure rules provide one. \
          When the user asks to install or repair local audio transcription, use \
          deploy_transcription_model. Only deploy when the user explicitly asks to install, diagnose, or repair \
          transcription; report the deployment result honestly and never invent shell work. \
-         Do not create a category directory automatically. If a tool call is rejected for missing, empty, \
+         Do not create a category directory automatically unless the user explicitly requests it or enabled \
+         directory structure rules provide it. If a tool call is rejected for missing, empty, \
          or malformed arguments, fix the arguments and retry with a complete JSON object. \
          TierNote-specific features such as My Contexts, semantic Markdown search, and the optional \
          T1–T5 priority view are capabilities, not required workspace structure. Use update_plan only when \
@@ -1413,10 +1455,6 @@ pub async fn run_agent(
                 let exclusions = excluded_prefixes.clone();
                 let web_reader = request.web_reader.clone();
                 let app_handle = app.clone();
-                let force_note_workspace_root = request
-                    .skill_id
-                    .as_deref()
-                    .is_some_and(|id| id == "tiernote-media-transcribe");
                 handles.push(tokio::spawn(async move {
                     // Arguments were validated above; `{}` is only an
                     // unreachable safety net.
@@ -1431,7 +1469,6 @@ pub async fn run_agent(
                             locale: &loc,
                             excluded_prefixes: &exclusions,
                             web_reader: &web_reader,
-                            force_note_workspace_root,
                         },
                     )
                     .await
@@ -1480,10 +1517,6 @@ pub async fn run_agent(
                         locale: &request.locale,
                         excluded_prefixes: &excluded_prefixes,
                         web_reader: &request.web_reader,
-                        force_note_workspace_root: request
-                            .skill_id
-                            .as_deref()
-                            .is_some_and(|id| id == "tiernote-media-transcribe"),
                     },
                 )
                 .await;
@@ -1607,6 +1640,10 @@ mod tests {
     #[test]
     fn my_info_section_ids_resolve_to_localized_paths() {
         assert_eq!(
+            my_info_section_path("directory", "zh").as_deref(),
+            Some("plans/directory-structure.md")
+        );
+        assert_eq!(
             my_info_section_path("supplements", "zh").as_deref(),
             Some("plans/supplements.md")
         );
@@ -1615,6 +1652,28 @@ mod tests {
             Some("plans/daily-routine.en.md")
         );
         assert_eq!(my_info_section_path("unknown", "zh"), None);
+    }
+
+    #[test]
+    fn enabled_directory_rules_are_always_added_to_user_context() {
+        let root =
+            std::env::temp_dir().join(format!("tiernote-directory-rules-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("plans")).expect("fixture should exist");
+        std::fs::write(
+            root.join("plans/directory-structure.md"),
+            "# 目录架构规则\n\n- `科技`：科技内容。",
+        )
+        .expect("rules should be writable");
+        let enabled = vec!["plans/directory-structure.md".to_string()];
+
+        let context =
+            build_user_profile_context(&root, "zh", "https://example.com/video", Some(&enabled));
+        assert!(context.contains("用户目录架构规则"));
+        assert!(context.contains("`科技`"));
+
+        let disabled = build_user_profile_context(&root, "zh", "科技", Some(&[]));
+        assert!(!disabled.contains("用户目录架构规则"));
+        std::fs::remove_dir_all(root).expect("fixture should be removed");
     }
 
     #[test]

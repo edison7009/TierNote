@@ -19,7 +19,7 @@ test('My Info explains that AI only retrieves enabled content', () => {
   assert.match(i18n, /planHint: 'AI只检索开关开启的内容，内容也可以是提示词、技能等。'/);
 });
 
-test('the five My Info documents expose independent accessible switches', () => {
+test('the six My Info documents expose independent accessible switches', () => {
   assert.match(appSource, /sections\.map\(\(section\) =>[\s\S]*?className="plan-retrieval-switch"/s);
   assert.match(appSource, /role="switch"/);
   assert.match(appSource, /aria-checked=\{retrievalState\[section\.id\]\}/);

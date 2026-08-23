@@ -8,8 +8,9 @@ import {
   parseMyInfoRetrieval,
 } from '../src/myInfoRetrieval.ts';
 
-test('all five My Info sections are enabled by default', () => {
+test('all six My Info sections are enabled by default', () => {
   assert.deepEqual(MY_INFO_SECTION_IDS, [
+    'directory',
     'supplements',
     'exercise',
     'experience',
@@ -26,6 +27,7 @@ test('persisted values only disable explicit false section values', () => {
   assert.equal(state.lessons, true);
   assert.equal(state.supplements, true);
   assert.deepEqual(enabledMyInfoSections(state), [
+    'directory',
     'supplements',
     'experience',
     'lessons',
@@ -33,7 +35,7 @@ test('persisted values only disable explicit false section values', () => {
   ]);
 });
 
-test('malformed persisted values restore all five defaults', () => {
+test('malformed persisted values restore all six defaults', () => {
   assert.deepEqual(normalizeMyInfoRetrieval(null), DEFAULT_MY_INFO_RETRIEVAL);
   assert.deepEqual(normalizeMyInfoRetrieval(['exercise']), DEFAULT_MY_INFO_RETRIEVAL);
   assert.deepEqual(parseMyInfoRetrieval('{broken'), DEFAULT_MY_INFO_RETRIEVAL);

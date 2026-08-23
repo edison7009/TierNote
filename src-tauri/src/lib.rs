@@ -1780,6 +1780,8 @@ const DEMO_NOTES: &[(&str, &str)] = &[
 ];
 
 const MY_INFO_PLAN_FILES: &[&str] = &[
+    "plans/directory-structure.md",
+    "plans/directory-structure.en.md",
     "plans/supplements.md",
     "plans/supplements.en.md",
     "plans/exercise.md",
@@ -1791,6 +1793,12 @@ const MY_INFO_PLAN_FILES: &[&str] = &[
     "plans/daily-routine.md",
     "plans/daily-routine.en.md",
 ];
+
+const DIRECTORY_STRUCTURE_FILES: &[&str] = &[
+    "plans/directory-structure.md",
+    "plans/directory-structure.en.md",
+];
+const DIRECTORY_STRUCTURE_MARKER: &str = ".directory-structure-v1-initialized";
 
 const STARTER_MARKER: &str = ".starter-pack-initialized";
 static STARTER_INIT_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
@@ -1868,7 +1876,30 @@ fn ensure_my_info(my_info: &Path) -> Result<(), String> {
                 .map_err(|error| format!("Could not write plan page: {error}"))?;
         }
         Ok(())
-    })
+    })?;
+    ensure_directory_structure_rules(my_info)
+}
+
+fn ensure_directory_structure_rules(my_info: &Path) -> Result<(), String> {
+    let _guard = STARTER_INIT_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .map_err(|_| "Starter initialization lock is unavailable".to_string())?;
+    fs::create_dir_all(my_info.join("plans"))
+        .map_err(|error| format!("Could not create my-info directory: {error}"))?;
+    let marker = my_info.join(DIRECTORY_STRUCTURE_MARKER);
+    if marker.is_file() {
+        return Ok(());
+    }
+    for relative_path in DIRECTORY_STRUCTURE_FILES {
+        let path = my_info.join(relative_path);
+        if !path.exists() {
+            fs::write(&path, starter_content(relative_path)?)
+                .map_err(|error| format!("Could not write directory rules: {error}"))?;
+        }
+    }
+    fs::write(marker, "directory-structure-v1")
+        .map_err(|error| format!("Could not finish directory-rules setup: {error}"))
 }
 
 fn path_string(path: &Path) -> String {
@@ -5047,7 +5078,7 @@ mod tests {
         let root = temp_fixture("my-info-adopt");
         fs::create_dir_all(root.join("plans")).expect("fixture directory should exist");
         fs::write(
-            root.join(MY_INFO_PLAN_FILES[0]),
+            root.join("plans/supplements.md"),
             "existing personal content",
         )
         .expect("personal note should be writable");
@@ -5055,7 +5086,32 @@ mod tests {
         ensure_my_info(&root).expect("existing My Info should be adopted");
 
         assert!(root.join(".starter-pack-initialized").is_file());
-        assert!(!root.join(MY_INFO_PLAN_FILES[1]).exists());
+        assert!(!root.join("plans/supplements.en.md").exists());
+        fs::remove_dir_all(root).expect("fixture should be removed");
+    }
+
+    #[test]
+    fn existing_my_info_gets_directory_rules_once_without_repairing_user_changes() {
+        let root = temp_fixture("my-info-directory-rules");
+        fs::create_dir_all(root.join("plans")).expect("fixture directory should exist");
+        fs::write(root.join(STARTER_MARKER), "my-info").expect("starter marker should exist");
+
+        ensure_my_info(&root).expect("directory rules should be added");
+        let chinese = root.join(DIRECTORY_STRUCTURE_FILES[0]);
+        let english = root.join(DIRECTORY_STRUCTURE_FILES[1]);
+        assert!(chinese.is_file());
+        assert!(english.is_file());
+
+        fs::write(&chinese, "user edited directory rules")
+            .expect("directory rules should be editable");
+        fs::remove_file(&english).expect("directory rules should be removable");
+        ensure_my_info(&root).expect("later startup should succeed");
+
+        assert_eq!(
+            fs::read_to_string(chinese).expect("edited rules should remain"),
+            "user edited directory rules"
+        );
+        assert!(!english.exists(), "deleted rules must not be recreated");
         fs::remove_dir_all(root).expect("fixture should be removed");
     }
 

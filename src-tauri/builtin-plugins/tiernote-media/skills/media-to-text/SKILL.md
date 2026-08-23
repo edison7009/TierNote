@@ -14,8 +14,9 @@ Use TierNote's shared media runtime. Never install a downloader, speech engine, 
 5. Stop without writing a file if neither reading nor transcription returns usable source text. A login page, navigation text, error page, metadata alone, or an empty transcript is not usable source text.
 6. Edit the article, post, or transcript into a faithful, comfortable reading experience using the rules below.
 7. Derive the title from the edited note, not by copying the source's original headline.
-8. Call `save_note` without `path`, passing the concise title and polished Markdown body. For a public URL, also pass that URL in `sources`. The result must be a new note in the workspace root; never reuse or overwrite an older note merely because it has the same source.
-9. Return only the polished body text. Do not mention the runtime, model, API, source URL, file path, recognition errors, editing process, or completion status.
+8. Choose the note destination from the user's enabled Directory Structure Rules when they are present. Pass the selected literal folder name in `directory`; do not invent a category or save the note in `Downloads`, which is reserved for downloaded source media. If the user explicitly requested another destination, follow that request. If no directory rules are available, omit both `directory` and `path` so the note stays in the workspace root.
+9. Call `save_note` once with the concise title, polished Markdown body, and chosen destination. For a public URL, also pass that URL in `sources`. Never reuse or overwrite an older note merely because it has the same source.
+10. Return only the polished body text. Do not mention the runtime, model, API, source URL, file path, recognition errors, editing process, or completion status.
 
 ## Short-title contract
 

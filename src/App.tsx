@@ -710,9 +710,10 @@ function sanitizeConversationMessages(messages: readonly ChatMessage[]): ChatMes
 }
 
 type InternalNoteKind = 'person' | 'story' | 'file';
-type PlanSection = 'supplements' | 'exercise' | 'experience' | 'lessons' | 'sleep' | 'log';
+type PlanSection = 'directory' | 'supplements' | 'exercise' | 'experience' | 'lessons' | 'sleep' | 'log';
 
 const PLAN_SECTION_FILES: Record<Exclude<PlanSection, 'log'>, string> = {
+  directory: 'plans/directory-structure.md',
   supplements: 'plans/supplements.md',
   exercise: 'plans/exercise.md',
   experience: 'plans/experience.md',
@@ -1220,6 +1221,16 @@ function getPlanSections(locale: Locale): Array<{
   accent: string;
 }> {
   return [
+    {
+      id: 'directory',
+      title: locale === 'zh' ? '目录架构规则' : 'Directory Structure Rules',
+      description:
+        locale === 'zh'
+          ? '告诉 AI 如何整理和保存工作区文件'
+          : 'Tell AI how to organize and save workspace files',
+      icon: <Folder size={17} />,
+      accent: '#e5e5e7',
+    },
     {
       id: 'supplements',
       title: locale === 'zh' ? '我的简历' : 'My Resume',

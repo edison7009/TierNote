@@ -2,6 +2,7 @@ export const MY_INFO_RETRIEVAL_KEY = 'tiernote:my-info-retrieval:v1';
 export const MY_PRIORITIES_RETRIEVAL_KEY = 'tiernote:my-priorities-retrieval:v1';
 
 export const MY_INFO_SECTION_IDS = [
+  'directory',
   'supplements',
   'exercise',
   'experience',
@@ -13,6 +14,7 @@ export type MyInfoSectionId = (typeof MY_INFO_SECTION_IDS)[number];
 export type MyInfoRetrievalState = Record<MyInfoSectionId, boolean>;
 
 export const DEFAULT_MY_INFO_RETRIEVAL: MyInfoRetrievalState = {
+  directory: true,
   supplements: true,
   exercise: true,
   experience: true,

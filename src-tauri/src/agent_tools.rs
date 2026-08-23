@@ -131,9 +131,9 @@ pub fn get_tool_definitions(availability: ToolAvailability) -> Vec<ToolDef> {
                 for source code or unrelated files. The default destination is the workspace root. \
                 IMPORTANT: you MUST include both a non-empty 'title' and a non-empty 'content' \
                 string in the arguments; calls with missing or empty arguments are rejected. \
-                Optionally provide a workspace-relative .md path. Never invent Inbox or another \
-                fixed directory; use a subdirectory only when the user requests it or it already fits \
-                the workspace."
+                Optionally provide a workspace-relative directory or complete .md path. Never invent \
+                Inbox or another fixed directory; use a subdirectory only when the user requests it, \
+                enabled directory structure rules provide it, or it already fits the workspace."
                 .into(),
             parameters: json!({
                 "type": "object",
@@ -150,6 +150,10 @@ pub fn get_tool_definitions(availability: ToolAvailability) -> Vec<ToolDef> {
                         "type": "string",
                         "description": "Optional workspace-relative Markdown path. When omitted, the note is saved in the workspace root using its title."
                     },
+                    "directory": {
+                        "type": "string",
+                        "description": "Optional workspace-relative directory. The note title is sanitized and used as the filename. Ignored when path is provided."
+                    },
                     "sources": {
                         "type": "array",
                         "items": {"type": "string"},
@@ -162,7 +166,7 @@ pub fn get_tool_definitions(availability: ToolAvailability) -> Vec<ToolDef> {
         ToolDef {
             name: "update_plan".into(),
             description: "Update one of the user's visible My information pages. \
-                Use 'supplements' for My resume/profile, 'exercise' for My goals, \
+                Use 'directory' for Directory Structure Rules, 'supplements' for My resume/profile, 'exercise' for My goals, \
                 'experience' for My experience, 'lessons' for My lessons, and \
                 'daily_routine' for key records. The legacy 'diet' module remains available \
                 for existing diet-plan content. Provide the complete Markdown page and preserve \
@@ -175,6 +179,7 @@ pub fn get_tool_definitions(availability: ToolAvailability) -> Vec<ToolDef> {
                     "module": {
                         "type": "string",
                         "enum": [
+                            "directory",
                             "exercise",
                             "supplements",
                             "diet",
@@ -589,20 +594,6 @@ pub struct ToolExecutionContext<'a> {
     pub locale: &'a str,
     pub excluded_prefixes: &'a [String],
     pub web_reader: &'a WebReaderSettings,
-    pub force_note_workspace_root: bool,
-}
-
-fn note_args_for_workspace_root(args: &Value, force_workspace_root: bool) -> Value {
-    if !force_workspace_root {
-        return args.clone();
-    }
-    let mut normalized = args.clone();
-    if let Some(object) = normalized.as_object_mut() {
-        // The media skill's contract is a root note. The transcript may mention
-        // existing Downloads files, but those are source media, not note output.
-        object.remove("path");
-    }
-    normalized
 }
 
 pub async fn execute_tool(
@@ -617,7 +608,6 @@ pub async fn execute_tool(
         locale,
         excluded_prefixes,
         web_reader,
-        force_note_workspace_root,
     } = context;
 
     if name == "create_document" {
@@ -667,10 +657,7 @@ pub async fn execute_tool(
         "read_workspace_file" => exec_read_workspace_file(args, workspace_root),
         "write_workspace_file" => exec_write_workspace_file(args, workspace_root),
         "replace_workspace_text" => exec_replace_workspace_text(args, workspace_root),
-        "save_note" => {
-            let note_args = note_args_for_workspace_root(args, force_note_workspace_root);
-            exec_save_note(&note_args, workspace_root, locale)
-        }
+        "save_note" => exec_save_note(args, workspace_root, locale),
         "update_plan" => exec_update_plan(args, my_info_root, locale),
         "update_note" => exec_update_note(args, workspace_root, locale),
         "update_tier" => exec_update_tier(args, workspace_root, locale),
@@ -1688,12 +1675,22 @@ fn exec_save_note(args: &Value, root: &Path, _locale: &str) -> ToolResult {
     // Sanitize filename
     let safe_name = sanitize_filename(title);
     let filename = format!("{safe_name}.md");
+    let directory = args
+        .get("directory")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|directory| !directory.is_empty())
+        .map(|directory| directory.replace('\\', "/").trim_matches('/').to_string());
+    let default_relative = directory
+        .filter(|directory| !directory.is_empty())
+        .map(|directory| format!("{directory}/{filename}"))
+        .unwrap_or_else(|| filename.clone());
     let relative = args
         .get("path")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|path| !path.is_empty())
-        .unwrap_or(&filename)
+        .unwrap_or(&default_relative)
         .replace('\\', "/");
     let mut file_path = match safe_write_path(root, &relative, ".md") {
         Ok(path) => path,
@@ -1811,7 +1808,7 @@ fn exec_update_plan(args: &Value, root: &Path, locale: &str) -> ToolResult {
             return ToolResult {
                 success: false,
                 output: "Missing or empty 'module' — update_plan requires 'module' to be one of: \
-                    exercise, supplements, diet, daily_routine, experience, lessons. \
+                    directory, exercise, supplements, diet, daily_routine, experience, lessons. \
                     Retry with complete arguments."
                     .into(),
             }
@@ -1829,6 +1826,7 @@ fn exec_update_plan(args: &Value, root: &Path, locale: &str) -> ToolResult {
         }
     };
     let base_filename = match module {
+        "directory" => "directory-structure.md",
         "exercise" => "exercise.md",
         "supplements" => "supplements.md",
         "diet" => "diet.md",
@@ -1839,7 +1837,7 @@ fn exec_update_plan(args: &Value, root: &Path, locale: &str) -> ToolResult {
             return ToolResult {
                 success: false,
                 output: format!(
-                    "Invalid module '{module}' — must be one of: exercise, supplements, diet, \
+                    "Invalid module '{module}' — must be one of: directory, exercise, supplements, diet, \
                      daily_routine, experience, lessons."
                 ),
             }
@@ -2339,22 +2337,6 @@ mod tests {
     }
 
     #[test]
-    fn media_skill_note_destination_stays_at_workspace_root() {
-        let args = json!({
-            "title": "转写笔记",
-            "content": "内容",
-            "path": "Downloads/转写笔记.md"
-        });
-        let normalized = note_args_for_workspace_root(&args, true);
-        assert!(normalized.get("path").is_none());
-        assert_eq!(normalized.get("title"), args.get("title"));
-        assert_eq!(normalized.get("content"), args.get("content"));
-
-        let unchanged = note_args_for_workspace_root(&args, false);
-        assert_eq!(unchanged.get("path"), args.get("path"));
-    }
-
-    #[test]
     fn save_note_honors_explicit_workspace_relative_path() {
         let dir = std::env::temp_dir().join(format!(
             "ol-save-note-workspace-test-{}",
@@ -2372,6 +2354,26 @@ mod tests {
         );
         assert!(result.success, "{}", result.output);
         assert!(dir.join("notes/工作区笔记.md").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_note_uses_a_rule_selected_directory_with_a_safe_filename() {
+        let dir = std::env::temp_dir().join(format!(
+            "tiernote-save-note-directory-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let result = exec_save_note(
+            &json!({
+                "title": "AI:本周进展",
+                "content": "本周的模型与产品进展。",
+                "directory": "科技"
+            }),
+            &dir,
+            "zh",
+        );
+        assert!(result.success, "{}", result.output);
+        assert!(dir.join("科技/ai-本周进展.md").is_file());
         let _ = fs::remove_dir_all(&dir);
     }
 

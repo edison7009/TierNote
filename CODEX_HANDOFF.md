@@ -233,6 +233,15 @@ or temporary deployment credentials.
   My Contexts directory, immediately lists it on that page, and gives it the same
   default-on independent AI retrieval switch as the built-in context pages. General
   material creation remains available from the library controls outside My Contexts.
+- **Directory Structure Rules (2026-08-23):** My Contexts includes one default-on,
+  bilingual, editable Directory Structure Rules page. It seeds simple folders for
+  downloaded source media, technology, business, growth, entertainment, knowledge,
+  and other content, and is injected as user-authored file-organization guidance
+  whenever its retrieval switch is enabled. Existing users receive the page once;
+  later edits or deletion are never repaired. Media-to-text keeps downloaded source
+  media in `Downloads` and saves the generated note into one literal folder selected
+  from the user's current rules. If no rules are available, the note stays at the
+  workspace root. Explicit destinations in the current request always take priority.
 - **Local Agent Loop (2026-08-14):** TierNote uses its focused Rust ReAct
   loop as the only agent runtime. `agent_loop.rs` owns model streaming, tool
   orchestration, durable provider transcripts, token accounting, and local
@@ -713,8 +722,8 @@ to the product template.
   app-data `memory.json` is only a rebuildable source index; personal context is
   retrieved from Markdown with a small question-aware byte budget and is placed
   in the user message so the system prompt stays cache-stable.
-- The visible My Contexts (`我的设定`) page exposes AI-retrieval switches for its five content notes.
-  All five default on and persist locally under
+- The visible My Contexts (`我的设定`) page exposes AI-retrieval switches for its six content notes.
+  All six default on and persist locally under
   `tiernote:my-info-retrieval:v1`; Add Material remains an action rather than a
   retrievable section. Every agent request sends the enabled stable IDs, and
   Rust applies the resulting localized-path allowlist to both question-aware
