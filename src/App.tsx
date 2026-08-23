@@ -449,7 +449,13 @@ function useStoredState<T>(key: string, initial: T): [T, (value: T) => void] {
   return [state, update];
 }
 
-function bindAutoHideScrollbar(element: HTMLElement, hideDelay = 450, slim = false, insetY = 0): () => void {
+function bindAutoHideScrollbar(
+  element: HTMLElement,
+  hideDelay = 450,
+  slim = false,
+  insetY = 0,
+  persistent = false,
+): () => void {
   let hideTimer: number | null = null;
   let updateFrame: number | null = null;
   let maxScroll = 0;
@@ -460,6 +466,7 @@ function bindAutoHideScrollbar(element: HTMLElement, hideDelay = 450, slim = fal
 
   const rail = document.createElement('div');
   rail.className = slim ? 'tier-scrollbar tier-scrollbar-slim' : 'tier-scrollbar';
+  if (persistent) rail.classList.add('tier-scrollbar-persistent');
   const railWidth = slim ? 7 : 10;
   rail.setAttribute('aria-hidden', 'true');
   const slider = document.createElement('div');
@@ -582,13 +589,13 @@ function bindAutoHideScrollbar(element: HTMLElement, hideDelay = 450, slim = fal
   };
 }
 
-function useAutoHideScrollbar<T extends HTMLElement>(): React.RefObject<T> {
+function useAutoHideScrollbar<T extends HTMLElement>(persistent = false): React.RefObject<T> {
   const ref = useRef<T>(null);
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    return bindAutoHideScrollbar(element);
-  }, []);
+    return bindAutoHideScrollbar(element, 450, false, 0, persistent);
+  }, [persistent]);
   return ref;
 }
 
@@ -1695,7 +1702,7 @@ function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [resizingPane, setResizingPane] = useState<ResizeSide | null>(null);
   const chatComposerRef = useRef<HTMLTextAreaElement>(null);
-  const contentScrollRef = useAutoHideScrollbar<HTMLDivElement>();
+  const contentScrollRef = useAutoHideScrollbar<HTMLDivElement>(true);
   const navigationHistoryRef = useRef(createNavigationHistory<NavigationLocation>());
   const [, setNavigationHistoryVersion] = useState(0);
 
@@ -5466,7 +5473,7 @@ function LibraryTree({
           entry.isMarkdown,
         )}
       >
-        {workspaceFileIcon(entry.relativePath, entry.isMarkdown, entry.icon)}
+        {workspaceFileIcon(entry.relativePath, entry.isMarkdown, entry.icon, 17)}
         <span className="tree-child-label">{title}</span>
         {multiSelectActive && selected && (
           <Check className="tree-selection-check" size={15} strokeWidth={2.5} aria-hidden="true" />
@@ -5498,7 +5505,7 @@ function LibraryTree({
             onContextMenu={(event) => openContextMenu(event, 'folder', entry.relativePath, entry.name)}
           >
             <ChevronRight size={13} className={`tree-chevron ${isOpen ? 'expanded' : ''}`} />
-            <FolderOpen size={15} />
+            <FolderOpen size={17} />
             <span>{entry.name}</span>
           </button>
         </div>
@@ -6183,7 +6190,6 @@ function HomeView({
       ),
     }));
   }, [draggedId, library.priorities]);
-  const ambientAssignments = useMemo(() => createAmbientAssignments(3), []);
   const [dropTarget, setDropTarget] = useState<{
     tier: TierId;
     index: number;
@@ -6451,7 +6457,7 @@ function HomeView({
         <div className="hero-copy">
           <div className="hero-kicker">
             <GreetingIcon size={15} />
-            Your AI Second Brain for Knowledge & Ideas
+            Think from First Principles, Build Lasting Knowledge
           </div>
           <h1>{t(greetingKey)}</h1>
         </div>
@@ -6461,22 +6467,22 @@ function HomeView({
       <section className="start-section" aria-label={t('coreModules')}>
         <div className="start-cards">
           <ActionCard
+            icon={<NotebookPen size={19} />}
             title={t('collectCard')}
             description={t('collectCardSub')}
             onClick={onCapture}
-            ambient={ambientAssignments[0]}
           />
           <ActionCard
+            icon={<Target size={19} />}
             title={t('peopleCard')}
             description={t('peopleCardSub')}
             onClick={onPlan}
-            ambient={ambientAssignments[1]}
           />
           <ActionCard
+            icon={<Sparkles size={19} />}
             title={t('aiPlanCard')}
             description={t('aiPlanCardSub')}
             onClick={onOrganize}
-            ambient={ambientAssignments[2]}
           />
         </div>
       </section>
@@ -6533,11 +6539,9 @@ function HomeView({
               <div
                 className="tier-row"
                 key={tier}
+                style={{ '--tier-color': tierMeta[tier]?.color } as React.CSSProperties}
               >
-                <div
-                  className="tier-label"
-                  style={{ '--tier-color': tierMeta[tier]?.color } as React.CSSProperties}
-                >
+                <div className="tier-label">
                   <strong>{tier}</strong>
                 </div>
                 <div
@@ -6559,31 +6563,19 @@ function HomeView({
 }
 
 function ActionCard({
+  icon,
   title,
   description,
   onClick,
-  ambient,
 }: {
+  icon: ReactNode;
   title: string;
   description: string;
   onClick: () => void;
-  ambient: ReturnType<typeof createAmbientAssignments>[number];
 }) {
   return (
-    <button
-      className="action-card"
-      onClick={onClick}
-      style={
-        {
-          '--ambient-delay': ambient.delay,
-          '--ambient-duration': ambient.duration,
-          '--ambient-direction': ambient.direction,
-          '--ambient-secondary-delay': ambient.secondaryDelay,
-          '--ambient-secondary-duration': ambient.secondaryDuration,
-          '--ambient-secondary-direction': ambient.secondaryDirection,
-        } as React.CSSProperties
-      }
-    >
+    <button className="action-card" onClick={onClick}>
+      <span className="action-card-icon" aria-hidden="true">{icon}</span>
       <span className="action-copy">
         <strong>{title}</strong>
         <small>{description}</small>
@@ -7207,13 +7199,13 @@ function NoteView({
             {noteSummaryExpanded && (
               <div className="note-summary-body">
                 <p>{summary.text}</p>
-                <small>
-                  {summary.status === 'loading'
-                    ? translate(locale, 'noteSummaryLoading')
-                    : summary.source === 'ai'
-                      ? translate(locale, 'noteSummaryAi')
+                {summary.source === 'local' && (
+                  <small>
+                    {summary.status === 'loading'
+                      ? translate(locale, 'noteSummaryLoading')
                       : translate(locale, 'noteSummaryLocal')}
-                </small>
+                  </small>
+                )}
               </div>
             )}
           </section>

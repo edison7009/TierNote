@@ -2573,11 +2573,16 @@ html.tree-drag-active * {
 
 .message-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
   gap: 3px;
   padding: 18px 0 18px;
 }
 
 .message {
+  min-width: 0;
+  max-width: 100%;
   padding: 13px 10px;
   border-radius: 14px;
 }
@@ -2588,9 +2593,17 @@ html.tree-drag-active * {
 
 .message-content {
   min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: var(--ink);
   font-size: 15px;
   line-height: 1.75;
+}
+
+.message-content pre {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .message.user .message-content {
@@ -3941,10 +3954,9 @@ html.tree-drag-active * {
 .composer-metrics {
   position: relative;
   z-index: 1;
-  display: flex;
-  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
-  justify-content: center;
   column-gap: 0;
   row-gap: 2px;
   width: 100%;
@@ -3960,13 +3972,12 @@ html.tree-drag-active * {
 
 @container (max-width: 520px) {
   .composer-metrics {
-    display: grid;
-    grid-template-columns: max-content max-content;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .composer-metric-token-group {
     grid-column: 1 / -1;
-    justify-self: center;
+    justify-self: stretch;
   }
 
   .composer-metric-token-group::before,
@@ -3976,8 +3987,11 @@ html.tree-drag-active * {
 }
 
 .composer-metric-group {
+  position: relative;
   display: inline-flex;
   align-items: baseline;
+  justify-content: center;
+  min-width: 0;
   flex: 0 0 auto;
   gap: 3px;
   white-space: nowrap;
@@ -3985,7 +3999,11 @@ html.tree-drag-active * {
 
 .composer-metric-group + .composer-metric-group::before {
   content: '|';
-  margin: 0 8px;
+  position: absolute;
+  top: 50%;
+  left: 0;
+  margin: 0;
+  transform: translateY(-50%);
   color: color-mix(in srgb, var(--muted) 42%, transparent);
   font-weight: 400;
 }
@@ -7142,6 +7160,226 @@ textarea,
   }
 }
 
+/* ── Home: original warm cartoon workbench ────────────────────────────── */
+
+.home-view {
+  --home-forest: #405b48;
+  --home-cream: #fffaf0;
+  --home-line: #d9cdb4;
+  --home-shadow: #ddd0ae;
+  --home-depth: #d8caaa;
+  --home-border-base: #d6cbb5;
+  --home-divider: #ddd2bd;
+  --home-hero: #f4edda;
+  --home-hero-line: #d9ceb7;
+  --home-muted: #777462;
+  --home-soft-surface: rgba(255, 250, 240, 0.78);
+  --home-icon-surface: rgba(255, 253, 246, 0.8);
+  --home-hover: #eef1df;
+  --home-section-gap: 28px;
+  padding-top: 24px;
+}
+
+.home-view .hero {
+  min-height: 112px;
+  padding: 20px 126px 20px 24px;
+  background: var(--home-hero);
+  border: 2px solid var(--home-hero-line);
+  border-radius: 22px 18px 24px 17px;
+  box-shadow: 0 5px 0 var(--home-shadow);
+}
+
+.home-view .hero-kicker {
+  width: fit-content;
+  margin-bottom: 9px;
+  padding: 5px 10px;
+  color: var(--home-muted);
+  background: var(--home-soft-surface);
+  border-radius: 9px 12px 9px 11px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.home-view .hero h1 {
+  color: var(--home-forest);
+  font-family: var(--display-serif);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+
+.home-view .weather-ambient {
+  right: 24px;
+  bottom: 23px;
+}
+
+.home-view .start-cards {
+  gap: 13px;
+}
+
+.home-view .action-card {
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  min-height: 88px;
+  padding: 14px 14px 15px 13px;
+  background: color-mix(in srgb, var(--shape-color) 16%, var(--home-cream));
+  border: 2px solid color-mix(in srgb, var(--shape-color) 42%, var(--home-border-base));
+  border-radius: 17px 21px 18px 15px;
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--shape-color) 28%, var(--home-depth));
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.home-view .action-card:nth-child(2) {
+  border-radius: 21px 16px 20px 18px;
+}
+
+.home-view .action-card:nth-child(3) {
+  border-radius: 18px 20px 15px 22px;
+}
+
+.home-view .action-card:hover {
+  background: color-mix(in srgb, var(--shape-color) 21%, var(--home-cream));
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--shape-color) 32%, var(--home-depth));
+  transform: translateY(-1px);
+}
+
+.home-view .action-card:active {
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--shape-color) 30%, var(--home-depth));
+  transform: translateY(2px);
+}
+
+.action-card-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: color-mix(in srgb, var(--shape-color) 54%, var(--home-forest));
+  background: var(--home-icon-surface);
+  border: 1px solid rgba(100, 91, 70, 0.14);
+  border-radius: 14px 11px 15px 12px;
+}
+
+.home-view .action-card::before,
+.home-view .action-card::after {
+  animation: none;
+  filter: none;
+}
+
+.home-view .action-card::before {
+  right: -13px;
+  bottom: -19px;
+  width: 52px;
+  height: 52px;
+  opacity: 0.12;
+}
+
+.home-view .action-card::after {
+  top: 9px;
+  right: 38px;
+  bottom: auto;
+  width: 12px;
+  height: 12px;
+  opacity: 0.17;
+}
+
+.home-view .action-copy strong {
+  color: var(--home-forest);
+}
+
+.home-view .tier-map {
+  overflow: hidden;
+  background: var(--home-cream);
+  border: 2px solid var(--home-line);
+  border-radius: 19px 16px 21px 17px;
+  box-shadow: 0 5px 0 var(--home-shadow);
+}
+
+.home-view .tier-row {
+  grid-template-columns: 76px minmax(0, 1fr);
+  min-height: 70px;
+  border-bottom: 1px dashed var(--home-divider);
+}
+
+.home-view .tier-row:last-child {
+  border-bottom: 0;
+}
+
+.home-view .tier-label {
+  background: transparent;
+  border-right: 1px dashed var(--home-divider);
+}
+
+.home-view .tier-label::before {
+  display: none;
+}
+
+.home-view .tier-label strong {
+  display: grid;
+  width: 43px;
+  height: 39px;
+  place-items: center;
+  color: var(--home-forest);
+  background: color-mix(in srgb, var(--tier-color) 30%, var(--home-cream));
+  border: 1px solid color-mix(in srgb, var(--tier-color) 42%, var(--home-border-base));
+  border-radius: 14px 11px 15px 12px;
+  font-size: 18px;
+}
+
+.home-view .tier-items {
+  gap: 7px 28px;
+  padding: 10px 20px;
+  background: transparent;
+}
+
+.home-view .tier-items button {
+  min-height: 42px;
+  padding: 5px 8px;
+  border-radius: 9px 11px 9px 10px;
+  font-size: 15px;
+  transition:
+    color 100ms ease,
+    background-color 100ms ease;
+}
+
+.home-view .tier-items button:hover {
+  color: var(--home-forest);
+  background: var(--home-hover);
+}
+
+.home-view .tier-hint {
+  margin-top: 10px;
+  color: var(--home-muted);
+}
+
+[data-theme='dark'] .home-view {
+  --home-forest: #d7dfd0;
+  --home-cream: #25251f;
+  --home-line: #504d40;
+  --home-shadow: #151511;
+  --home-depth: #151511;
+  --home-border-base: #504d40;
+  --home-divider: #454338;
+  --home-hero: #292a22;
+  --home-hero-line: #504d40;
+  --home-muted: #b8baa9;
+  --home-soft-surface: rgba(31, 32, 27, 0.78);
+  --home-icon-surface: rgba(31, 32, 27, 0.78);
+  --home-hover: #35372d;
+}
+
+@media (max-width: 820px) {
+  .home-view .hero {
+    padding-right: 106px;
+  }
+
+  .home-view .start-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
 .plan-section-grid {
   gap: 8px;
   margin-top: 24px;
@@ -9578,6 +9816,20 @@ textarea,
 .tier-scrollbar.is-visible:hover .tier-scrollbar-slider,
 .tier-scrollbar.is-dragging .tier-scrollbar-slider {
   opacity: 0.56;
+}
+
+.tier-scrollbar-persistent:not(.is-empty) {
+  pointer-events: auto;
+}
+
+.tier-scrollbar-persistent:not(.is-empty) .tier-scrollbar-slider {
+  opacity: 0.36;
+}
+
+.tier-scrollbar-persistent.is-visible:not(.is-empty) .tier-scrollbar-slider,
+.tier-scrollbar-persistent:hover:not(.is-empty) .tier-scrollbar-slider,
+.tier-scrollbar-persistent.is-dragging .tier-scrollbar-slider {
+  opacity: 0.64;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3,6 +3,58 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const css = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
+const cartoonCss = await readFile(new URL('../src/cartoon.css', import.meta.url), 'utf8');
+
+test('conversation content stays inside the resized center pane', () => {
+  assert.match(
+    css,
+    /\.message-list\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);[^}]*min-width:\s*0;/s,
+  );
+  assert.match(css, /\.message\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%;/s);
+  assert.match(
+    css,
+    /\.message-content\s*\{[^}]*max-width:\s*100%;[^}]*overflow-wrap:\s*anywhere;/s,
+  );
+  assert.match(
+    css,
+    /\.message-content pre\s*\{[^}]*max-width:\s*100%;[^}]*overflow-wrap:\s*anywhere;[^}]*white-space:\s*pre-wrap;/s,
+  );
+});
+
+test('composer metrics center each group in an equal invisible region', () => {
+  assert.match(
+    css,
+    /\.composer-metrics\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(5, minmax\(0, 1fr\)\);[^}]*column-gap:\s*0;/s,
+  );
+  assert.match(
+    css,
+    /\.composer-metric-group\s*\{[^}]*justify-content:\s*center;[^}]*min-width:\s*0;[^}]*white-space:\s*nowrap;/s,
+  );
+});
+
+test('conversation rail uses optically even gaps around its divider', () => {
+  assert.match(cartoonCss, /\.rail-header\s*\{[^}]*padding:\s*13px 14px 16px;/s);
+  assert.match(cartoonCss, /\.rail-scroll\s*\{[^}]*padding:\s*12px 14px 16px;/s);
+  assert.match(cartoonCss, /\.conversation-history-list\s*\{[^}]*gap:\s*11px;/s);
+});
+
+test('library search dialog uses one visible edge without a hard depth line', () => {
+  assert.match(
+    cartoonCss,
+    /\.library-search-dialog,\s*\[data-theme='dark'\] \.library-search-dialog\s*\{[^}]*box-shadow:\s*var\(--cartoon-shadow\);/s,
+  );
+});
+
+test('cartoon theme keeps secondary text readable in every surface scheme', () => {
+  assert.match(
+    cartoonCss,
+    /--muted:\s*color-mix\(in srgb, #59555d 90%, var\(--canvas\)\);/,
+  );
+  assert.match(
+    cartoonCss,
+    /\[data-theme='dark'\]\s*\{[^}]*--muted:\s*color-mix\(in srgb, #aaa7b0 80%, var\(--canvas\)\);/s,
+  );
+});
 
 test('main and contextual rail use a softer content ink than the navigation shell', () => {
   assert.match(css, /--accent:\s*#3a3b3d;/);
