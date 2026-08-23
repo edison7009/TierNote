@@ -3410,6 +3410,26 @@ fn extract_visible_text(html: &str) -> String {
     decoded.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn extract_capture_text(body: &str, content_type: &str) -> String {
+    let text = extract_visible_text(body);
+    if content_type.contains("xml") {
+        extract_visible_text(&text)
+    } else {
+        text
+    }
+}
+
+fn capture_user_agent(host: &str) -> &'static str {
+    if host.eq_ignore_ascii_case("m.toutiao.com") {
+        concat!(
+            "Mozilla/5.0 (Linux; Android 13; Mobile) TierNote/",
+            env!("CARGO_PKG_VERSION")
+        )
+    } else {
+        concat!("TierNote/", env!("CARGO_PKG_VERSION"))
+    }
+}
+
 async fn fetch_capture_source(url: &reqwest::Url) -> Result<String, String> {
     use std::net::ToSocketAddrs;
 
@@ -3423,7 +3443,7 @@ async fn fetch_capture_source(url: &reqwest::Url) -> Result<String, String> {
         .ok_or_else(|| "The source URL has no usable port".to_string())?;
     let mut builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(35))
-        .user_agent("TierNote/0.0.1")
+        .user_agent(capture_user_agent(&source_host))
         .redirect(reqwest::redirect::Policy::custom({
             let source_host = source_host.clone();
             move |attempt| {
@@ -3482,6 +3502,9 @@ async fn fetch_capture_source(url: &reqwest::Url) -> Result<String, String> {
     if !content_type.is_empty()
         && !content_type.contains("text/")
         && !content_type.contains("application/xhtml")
+        && !content_type.contains("application/atom+xml")
+        && !content_type.contains("application/rss+xml")
+        && !content_type.contains("application/xml")
     {
         return Err("This link is not a readable webpage".to_string());
     }
@@ -3499,7 +3522,7 @@ async fn fetch_capture_source(url: &reqwest::Url) -> Result<String, String> {
     }
 
     let html = String::from_utf8_lossy(&bytes);
-    let text = extract_visible_text(&html);
+    let text = extract_capture_text(&html, &content_type);
     if text.trim().is_empty() {
         return Err("No readable text was found on this webpage".to_string());
     }
@@ -3641,6 +3664,49 @@ fn parse_capture_draft(response: &str, source_url: Option<String>) -> Result<Cap
     Ok(draft)
 }
 
+async fn transcribe_capture_url(
+    request: &PrepareCaptureRequest,
+    url: &reqwest::Url,
+) -> Result<String, String> {
+    let mode = request.transcription_mode.as_deref().unwrap_or("api");
+    let config = load_transcription_config()?
+        .ok_or_else(|| "Configure audio transcription first".to_string())?;
+    let transcript = transcription::transcribe_media_url(
+        url,
+        mode,
+        &config,
+        &request.locale,
+        Path::new(&request.knowledge_root),
+    )
+    .await?;
+    if transcript.trim().is_empty() {
+        return Err("Audio transcription returned no text".to_string());
+    }
+    Ok(format!("Source transcript:\n{}", transcript.trim()))
+}
+
+async fn read_capture_url(
+    request: &PrepareCaptureRequest,
+    url: &reqwest::Url,
+) -> Result<String, String> {
+    if transcription::prefers_media_transcription(url) {
+        return transcribe_capture_url(request, url).await;
+    }
+    match web_reader::read_url(url, &request.web_reader).await {
+        Ok(page) if page.has_playable_media && !page.is_article => {
+            let transcript = transcribe_capture_url(request, url).await?;
+            Ok(format!("{}\n\n{}", page.content.trim(), transcript))
+        }
+        Ok(page) => Ok(page.content),
+        Err(web_error) => match transcribe_capture_url(request, url).await {
+            Ok(transcript) => Ok(transcript),
+            Err(media_error) => Err(format!(
+                "Could not read this link as a webpage ({web_error}) or playable media ({media_error})"
+            )),
+        },
+    }
+}
+
 #[tauri::command]
 async fn prepare_capture(request: PrepareCaptureRequest) -> Result<CaptureDraft, String> {
     if request.api_key.trim().is_empty() {
@@ -3699,29 +3765,8 @@ async fn prepare_capture(request: PrepareCaptureRequest) -> Result<CaptureDraft,
         (material, None)
     } else if let Some(url) = parsed_url {
         validate_public_url(&url)?;
-        if transcription::supports_media_url(&url) {
-            let mode = request.transcription_mode.as_deref().unwrap_or("api");
-            let config = load_transcription_config()?
-                .ok_or_else(|| "Configure audio transcription first".to_string())?;
-            let transcript = transcription::transcribe_media_url(
-                &url,
-                mode,
-                &config,
-                &request.locale,
-                Path::new(&request.knowledge_root),
-            )
-            .await?;
-            if transcript.trim().is_empty() {
-                return Err("Audio transcription returned no text".to_string());
-            }
-            (
-                format!("Source transcript:\n{}", transcript.trim()),
-                Some(url.to_string()),
-            )
-        } else {
-            let page = web_reader::read_url(&url, &request.web_reader).await?;
-            (page.content, Some(page.source_url))
-        }
+        let material = read_capture_url(&request, &url).await?;
+        (material, Some(url.to_string()))
     } else {
         (input.to_string(), None)
     };
@@ -5863,6 +5908,22 @@ mod tests {
     fn capture_html_extraction_removes_code_and_tags() {
         let html = r#"<html><style>.hidden{}</style><body><h1>Study &amp; result</h1><script>alert("x")</script><p>Sample: 42</p></body></html>"#;
         assert_eq!(extract_visible_text(html), "Study & result Sample: 42");
+    }
+
+    #[test]
+    fn capture_atom_extraction_reads_embedded_reddit_html() {
+        let atom = r#"<feed><entry><title>Post title</title><content type="html">&lt;p&gt;Post body&lt;/p&gt;&lt;blockquote&gt;First reply&lt;/blockquote&gt;</content></entry></feed>"#;
+        assert_eq!(
+            extract_capture_text(atom, "application/atom+xml"),
+            "Post title Post body First reply"
+        );
+    }
+
+    #[test]
+    fn capture_uses_a_mobile_user_agent_only_for_toutiao_mobile_pages() {
+        assert!(capture_user_agent("m.toutiao.com").contains("Mobile"));
+        assert!(!capture_user_agent("x.com").contains("Mobile"));
+        assert!(capture_user_agent("x.com").starts_with("TierNote/"));
     }
 
     #[test]

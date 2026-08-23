@@ -1,19 +1,21 @@
 ---
 name: media-to-text
-description: Transcribe public audio or video links and local media files, turn the transcript into natural readable prose, give it a concise navigation-friendly title, and save it as an editable note. Use when the user asks to extract speech, create a transcript, or turn a recording into a readable note.
+description: Read public articles and social posts or transcribe public audio, video, and local media files; turn the source into natural readable prose with a concise title and save it as an editable note. Use when the user asks to turn a link, article, post, recording, or video into a readable note.
 ---
 
 # Media to text
 
 Use TierNote's shared media runtime. Never install a downloader, speech engine, or model from this skill.
 
-1. Extract one public media URL or absolute local media path from the request.
-2. Call `transcribe_media` with that source and the configured recognition mode.
-3. Stop without writing a file if transcription fails or returns no usable text.
-4. Edit the transcript into a faithful, comfortable reading experience using the rules below.
-5. Derive the title from the edited note, not by copying the media's original headline.
-6. Call `save_note` without `path`, passing the concise title and polished Markdown body. For a public URL, also pass that URL in `sources`. The result must be a new note in the workspace root; never reuse or overwrite an older note merely because it has the same source.
-7. Return only the polished body text. Do not mention the runtime, model, API, source URL, file path, recognition errors, editing process, or completion status.
+1. Extract one public URL or absolute local media path from the request.
+2. For a local media path or a clearly playable media link such as YouTube, Bilibili, Douyin, TikTok, Xiaohongshu, Instagram Reels, Vimeo, Twitch, SoundCloud, or a direct audio/video file, call `transcribe_media` with the configured recognition mode.
+3. For an X/Twitter status, call `web_fetch` first. Use substantial returned prose when `isArticle` is true or `hasPlayableMedia` is false. When `hasPlayableMedia` is true and `isArticle` is false, call `transcribe_media` and combine the post context with the transcript.
+4. For Reddit, Weibo, Toutiao, Baijiahao, another webpage, or an unfamiliar public URL, call `web_fetch` first. If webpage reading fails or returns no substantial readable prose, call `transcribe_media` once because yt-dlp may support the source even when TierNote has no site-specific adapter.
+5. Stop without writing a file if neither reading nor transcription returns usable source text. A login page, navigation text, error page, metadata alone, or an empty transcript is not usable source text.
+6. Edit the article, post, or transcript into a faithful, comfortable reading experience using the rules below.
+7. Derive the title from the edited note, not by copying the source's original headline.
+8. Call `save_note` without `path`, passing the concise title and polished Markdown body. For a public URL, also pass that URL in `sources`. The result must be a new note in the workspace root; never reuse or overwrite an older note merely because it has the same source.
+9. Return only the polished body text. Do not mention the runtime, model, API, source URL, file path, recognition errors, editing process, or completion status.
 
 ## Short-title contract
 

@@ -4,6 +4,7 @@ use std::time::Duration;
 
 const DEFAULT_FIRECRAWL_URL: &str = "https://api.firecrawl.dev";
 const DEFAULT_JINA_URL: &str = "https://r.jina.ai";
+const FXTWITTER_API_ROOT: &str = "https://api.fxtwitter.com";
 const READER_TIMEOUT: Duration = Duration::from_secs(45);
 const MAX_READER_RESPONSE_BYTES: usize = 900_000;
 
@@ -59,6 +60,8 @@ pub struct WebReaderPage {
     pub content: String,
     pub source_url: String,
     pub provider: String,
+    pub is_article: bool,
+    pub has_playable_media: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -83,6 +86,14 @@ struct FirecrawlMetadata {
 
 pub async fn read_url(url: &Url, settings: &WebReaderSettings) -> Result<WebReaderPage, String> {
     super::validate_public_url(url)?;
+    let platform_error = if let Some((handle, status_id)) = x_status_target(url) {
+        match fetch_fxtwitter(url, &handle, &status_id).await {
+            Ok(page) => return Ok(page),
+            Err(error) => Some(error),
+        }
+    } else {
+        None
+    };
     let normalized = settings.normalized();
     let primary = match normalized.provider.as_str() {
         "firecrawl" => fetch_firecrawl(url, &normalized).await,
@@ -102,18 +113,271 @@ pub async fn read_url(url: &Url, settings: &WebReaderSettings) -> Result<WebRead
                 normalized.provider, primary_error, fallback_error
             )),
         },
-        Err(error) => Err(error),
+        Err(error) => Err(match platform_error {
+            Some(platform_error) => {
+                format!("platform reader failed: {platform_error}; webpage reader failed: {error}")
+            }
+            None => error,
+        }),
     }
 }
 
 async fn fetch_direct(url: &Url) -> Result<WebReaderPage, String> {
-    let content = super::fetch_capture_source(url).await?;
+    let fetch_url = direct_reader_url(url);
+    let content = super::fetch_capture_source(&fetch_url).await?;
     Ok(WebReaderPage {
         title: url.host_str().unwrap_or("Web source").to_string(),
         content,
         source_url: url.to_string(),
         provider: "direct".to_string(),
+        is_article: true,
+        has_playable_media: false,
     })
+}
+
+fn x_status_target(url: &Url) -> Option<(String, String)> {
+    let host = url.host_str()?.trim_end_matches('.').to_ascii_lowercase();
+    if !["x.com", "twitter.com", "fxtwitter.com", "fixupx.com"]
+        .iter()
+        .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")))
+    {
+        return None;
+    }
+    let segments = url.path_segments()?.collect::<Vec<_>>();
+    let status_index = segments
+        .iter()
+        .position(|segment| matches!(*segment, "status" | "statuses"))?;
+    let status_id = segments.get(status_index + 1)?.trim();
+    if !(2..=20).contains(&status_id.len()) || !status_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    let handle = segments
+        .first()
+        .copied()
+        .filter(|value| {
+            !matches!(*value, "i" | "web" | "status" | "statuses")
+                && !value.is_empty()
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        })
+        .unwrap_or("i");
+    Some((handle.to_string(), status_id.to_string()))
+}
+
+fn article_block_markdown(block: &serde_json::Value) -> Option<String> {
+    let text = block.get("text")?.as_str()?.trim();
+    if text.is_empty() {
+        return Some(String::new());
+    }
+    let prefix = match block.get("type").and_then(serde_json::Value::as_str) {
+        Some("header-one") => "# ",
+        Some("header-two") => "## ",
+        Some("header-three") => "### ",
+        Some("unordered-list-item") => "- ",
+        Some("ordered-list-item") => "1. ",
+        Some("blockquote") => "> ",
+        _ => "",
+    };
+    Some(format!("{prefix}{text}"))
+}
+
+fn push_unique_url(urls: &mut Vec<String>, value: Option<&serde_json::Value>) {
+    let Some(url) = value
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+    else {
+        return;
+    };
+    if !urls.iter().any(|existing| existing == url) {
+        urls.push(url.to_string());
+    }
+}
+
+fn collect_fxtwitter_media_urls(tweet: &serde_json::Value) -> Vec<String> {
+    let mut urls = Vec::new();
+    push_unique_url(
+        &mut urls,
+        tweet.pointer("/article/cover_media/media_info/original_img_url"),
+    );
+    if let Some(media) = tweet
+        .pointer("/article/media_entities")
+        .and_then(serde_json::Value::as_array)
+    {
+        for item in media {
+            push_unique_url(&mut urls, item.pointer("/media_info/original_img_url"));
+        }
+    }
+    for collection in ["/media/photos", "/media/videos"] {
+        if let Some(media) = tweet
+            .pointer(collection)
+            .and_then(serde_json::Value::as_array)
+        {
+            for item in media {
+                push_unique_url(&mut urls, item.get("url"));
+                push_unique_url(&mut urls, item.get("thumbnail_url"));
+            }
+        }
+    }
+    push_unique_url(&mut urls, tweet.pointer("/media/external/url"));
+    push_unique_url(&mut urls, tweet.pointer("/media/external/thumbnail_url"));
+    urls
+}
+
+fn parse_fxtwitter_page(
+    source_url: &Url,
+    payload: &serde_json::Value,
+) -> Result<WebReaderPage, String> {
+    if payload.get("code").and_then(serde_json::Value::as_u64) != Some(200) {
+        return Err(payload
+            .get("message")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("FxTwitter could not read this post")
+            .to_string());
+    }
+    let tweet = payload
+        .get("tweet")
+        .or_else(|| payload.get("status"))
+        .ok_or_else(|| "FxTwitter returned no post".to_string())?;
+    let article = tweet.get("article").filter(|value| !value.is_null());
+    let author_name = tweet
+        .pointer("/author/name")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("Unknown author")
+        .trim();
+    let screen_name = tweet
+        .pointer("/author/screen_name")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    let title = article
+        .and_then(|value| value.get("title"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            if screen_name.is_empty() {
+                format!("Post by {author_name}")
+            } else {
+                format!("Post by {author_name} (@{screen_name})")
+            }
+        });
+    let mut body = article
+        .and_then(|value| value.pointer("/content/blocks"))
+        .and_then(serde_json::Value::as_array)
+        .map(|blocks| {
+            blocks
+                .iter()
+                .filter_map(article_block_markdown)
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        })
+        .unwrap_or_default();
+    if body.trim().is_empty() {
+        body = article
+            .and_then(|value| value.get("preview_text"))
+            .or_else(|| tweet.get("text"))
+            .or_else(|| tweet.pointer("/raw_text/text"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+    }
+    let media_urls = collect_fxtwitter_media_urls(tweet);
+    if body.trim().is_empty() && media_urls.is_empty() {
+        return Err("FxTwitter returned no readable post content".to_string());
+    }
+    let mut content = vec![format!("Title: {title}")];
+    let author = if screen_name.is_empty() {
+        author_name.to_string()
+    } else {
+        format!("{author_name} (@{screen_name})")
+    };
+    content.push(format!("Author: {author}"));
+    if let Some(published) = article
+        .and_then(|value| value.get("created_at"))
+        .or_else(|| tweet.get("created_at"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        content.push(format!("Published: {published}"));
+    }
+    content.push(format!("Source: {source_url}"));
+    if !body.trim().is_empty() {
+        content.push(body);
+    }
+    if !media_urls.is_empty() {
+        content.push(format!("Media:\n- {}", media_urls.join("\n- ")));
+    }
+    let has_playable_media = tweet
+        .pointer("/media/videos")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|items| !items.is_empty())
+        || tweet
+            .pointer("/media/external")
+            .is_some_and(|value| !value.is_null());
+    Ok(WebReaderPage {
+        title,
+        content: super::truncate_utf8(&content.join("\n\n"), super::MAX_CAPTURE_SOURCE_BYTES),
+        source_url: source_url.to_string(),
+        provider: "fxtwitter".to_string(),
+        is_article: article.is_some(),
+        has_playable_media,
+    })
+}
+
+async fn fetch_fxtwitter(
+    source_url: &Url,
+    handle: &str,
+    status_id: &str,
+) -> Result<WebReaderPage, String> {
+    let endpoint = Url::parse(&format!("{FXTWITTER_API_ROOT}/{handle}/status/{status_id}"))
+        .map_err(|_| "Could not build the FxTwitter API URL".to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(READER_TIMEOUT)
+        .user_agent(concat!("TierNote/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|error| format!("Could not create FxTwitter client: {error}"))?;
+    let response = client
+        .get(endpoint)
+        .send()
+        .await
+        .map_err(|error| format!("Could not reach FxTwitter: {error}"))?;
+    let status = response.status();
+    let body = read_bounded_body(response).await?;
+    if !status.is_success() {
+        return Err(format!("FxTwitter returned HTTP {status}"));
+    }
+    let payload: serde_json::Value = serde_json::from_slice(&body)
+        .map_err(|error| format!("FxTwitter returned invalid JSON: {error}"))?;
+    parse_fxtwitter_page(source_url, &payload)
+}
+
+fn direct_reader_url(url: &Url) -> Url {
+    let host = url
+        .host_str()
+        .unwrap_or_default()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    let mut target = url.clone();
+    if (host == "reddit.com" || host.ends_with(".reddit.com")) && url.path().contains("/comments/")
+    {
+        let _ = target.set_host(Some("www.reddit.com"));
+        if !target.path().ends_with(".rss") {
+            target.set_path(&format!("{}.rss", target.path()));
+        }
+        target.set_query(None);
+        target.set_fragment(None);
+    } else if matches!(host.as_str(), "toutiao.com" | "www.toutiao.com")
+        && (url.path().starts_with("/article/") || url.path().starts_with("/i"))
+    {
+        let _ = target.set_host(Some("m.toutiao.com"));
+    }
+    target
 }
 
 fn provider_endpoint(settings: &WebReaderSettings, suffix: &str) -> Result<Url, String> {
@@ -189,6 +453,8 @@ async fn fetch_firecrawl(url: &Url, settings: &WebReaderSettings) -> Result<WebR
         content: super::truncate_utf8(&content, super::MAX_CAPTURE_SOURCE_BYTES),
         source_url,
         provider: "firecrawl".to_string(),
+        is_article: true,
+        has_playable_media: false,
     })
 }
 
@@ -225,6 +491,8 @@ async fn fetch_jina(url: &Url, settings: &WebReaderSettings) -> Result<WebReader
         content: super::truncate_utf8(&content, super::MAX_CAPTURE_SOURCE_BYTES),
         source_url: url.to_string(),
         provider: "jina".to_string(),
+        is_article: true,
+        has_playable_media: false,
     })
 }
 
@@ -283,5 +551,95 @@ mod tests {
             provider_endpoint(&settings, "/v2/scrape").unwrap().as_str(),
             "https://reader.example/v2/scrape"
         );
+    }
+
+    #[test]
+    fn direct_reader_uses_public_reddit_rss_and_toutiao_mobile_pages() {
+        let reddit = Url::parse(
+            "https://old.reddit.com/r/tiernote/comments/example/a_post/?utm_source=share",
+        )
+        .unwrap();
+        assert_eq!(
+            direct_reader_url(&reddit).as_str(),
+            "https://www.reddit.com/r/tiernote/comments/example/a_post/.rss"
+        );
+
+        let toutiao = Url::parse("https://www.toutiao.com/article/123/?source=share").unwrap();
+        assert_eq!(
+            direct_reader_url(&toutiao).as_str(),
+            "https://m.toutiao.com/article/123/?source=share"
+        );
+    }
+
+    #[test]
+    fn recognizes_x_status_urls_without_accepting_lookalike_hosts() {
+        let status = Url::parse("https://x.com/xiaoerzhan/status/2091353081376055711").unwrap();
+        assert_eq!(
+            x_status_target(&status),
+            Some(("xiaoerzhan".into(), "2091353081376055711".into()))
+        );
+        let bare = Url::parse("https://twitter.com/i/web/status/2091353081376055711").unwrap();
+        assert_eq!(
+            x_status_target(&bare),
+            Some(("i".into(), "2091353081376055711".into()))
+        );
+        let lookalike =
+            Url::parse("https://x.com.evil.example/user/status/2091353081376055711").unwrap();
+        assert_eq!(x_status_target(&lookalike), None);
+    }
+
+    #[test]
+    fn parses_x_article_blocks_into_readable_source_material() {
+        let source = Url::parse("https://x.com/writer/status/2091353081376055711").unwrap();
+        let payload = serde_json::json!({
+            "code": 200,
+            "tweet": {
+                "author": { "name": "Writer", "screen_name": "writer" },
+                "created_at": "Sun Aug 23 02:33:24 +0000 2026",
+                "article": {
+                    "title": "A useful article",
+                    "created_at": "2026-08-23T02:33:24Z",
+                    "content": { "blocks": [
+                        { "type": "header-two", "text": "First section" },
+                        { "type": "unstyled", "text": "Substantial article prose." },
+                        { "type": "atomic", "text": " " }
+                    ]},
+                    "cover_media": { "media_info": {
+                        "original_img_url": "https://pbs.twimg.com/media/cover.jpg"
+                    }}
+                },
+                "media": {}
+            }
+        });
+        let page = parse_fxtwitter_page(&source, &payload).unwrap();
+        assert_eq!(page.title, "A useful article");
+        assert_eq!(page.provider, "fxtwitter");
+        assert!(page.is_article);
+        assert!(!page.has_playable_media);
+        assert!(page.content.contains("## First section"));
+        assert!(page.content.contains("Substantial article prose."));
+        assert!(page
+            .content
+            .contains("https://pbs.twimg.com/media/cover.jpg"));
+    }
+
+    #[test]
+    fn marks_x_video_posts_without_misclassifying_text_posts() {
+        let source = Url::parse("https://x.com/writer/status/2091353081376055711").unwrap();
+        let payload = serde_json::json!({
+            "code": 200,
+            "tweet": {
+                "text": "A short video explanation",
+                "author": { "name": "Writer", "screen_name": "writer" },
+                "media": { "videos": [{
+                    "url": "https://video.twimg.com/example.mp4",
+                    "thumbnail_url": "https://pbs.twimg.com/example.jpg"
+                }]}
+            }
+        });
+        let page = parse_fxtwitter_page(&source, &payload).unwrap();
+        assert!(!page.is_article);
+        assert!(page.has_playable_media);
+        assert!(page.content.contains("A short video explanation"));
     }
 }

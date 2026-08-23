@@ -672,6 +672,7 @@ pub async fn transcribe_media_url(
     locale: &str,
     knowledge_root: &Path,
 ) -> Result<String, String> {
+    super::validate_public_url(url)?;
     media_download_directory(knowledge_root)?;
     if let Some(captions) = download_media_captions(url, locale).await? {
         return Ok(captions);
@@ -1113,26 +1114,81 @@ pub fn open_transcription_storage_directory(runtime_id: String) -> Result<(), St
 }
 
 pub fn supports_media_url(url: &reqwest::Url) -> bool {
+    super::validate_public_url(url).is_ok()
+}
+
+pub fn prefers_media_transcription(url: &reqwest::Url) -> bool {
     let host = url
         .host_str()
         .unwrap_or_default()
         .trim_end_matches('.')
         .to_ascii_lowercase();
-    [
+    let known_media_host = [
         "youtube.com",
         "youtu.be",
         "bilibili.com",
         "b23.tv",
+        "acfun.cn",
         "tiktok.com",
         "douyin.com",
         "iesdouyin.com",
+        "kuaishou.com",
+        "gifshow.com",
         "xiaohongshu.com",
         "xhslink.com",
-        "x.com",
-        "twitter.com",
+        "youku.com",
+        "tudou.com",
+        "iqiyi.com",
+        "v.qq.com",
+        "video.qq.com",
+        "weishi.qq.com",
+        "instagram.com",
+        "facebook.com",
+        "fb.watch",
+        "vimeo.com",
+        "dailymotion.com",
+        "twitch.tv",
+        "kick.com",
+        "rumble.com",
+        "odysee.com",
+        "streamable.com",
+        "loom.com",
+        "ted.com",
+        "nicovideo.jp",
+        "niconico.com",
+        "soundcloud.com",
+        "mixcloud.com",
+        "bandcamp.com",
+        "podcasts.apple.com",
     ]
     .iter()
-    .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")))
+    .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")));
+    let media_extension = url
+        .path_segments()
+        .and_then(Iterator::last)
+        .and_then(|name| name.rsplit_once('.').map(|(_, extension)| extension))
+        .is_some_and(|extension| {
+            matches!(
+                extension.to_ascii_lowercase().as_str(),
+                "aac"
+                    | "flac"
+                    | "m3u8"
+                    | "m4a"
+                    | "m4v"
+                    | "mkv"
+                    | "mov"
+                    | "mp3"
+                    | "mp4"
+                    | "mpeg"
+                    | "mpg"
+                    | "oga"
+                    | "ogg"
+                    | "opus"
+                    | "wav"
+                    | "webm"
+            )
+        });
+    known_media_host || media_extension
 }
 
 fn is_douyin_url(url: &reqwest::Url) -> bool {
@@ -2710,27 +2766,64 @@ mod tests {
     }
 
     #[test]
-    fn media_url_detection_only_accepts_supported_hosts() {
+    fn media_url_detection_accepts_any_public_http_candidate() {
         for source in [
             "https://www.youtube.com/watch?v=example",
             "https://www.bilibili.com/video/BVexample",
-            "https://b23.tv/example",
-            "https://v.douyin.com/example",
-            "https://www.tiktok.com/@tiernote/video/1",
-            "https://www.xiaohongshu.com/explore/example",
-            "https://x.com/tiernote/status/1",
+            "https://media.example.com/watch/unknown-provider",
+            "http://audio.example.com/episode.mp3",
         ] {
             let url = reqwest::Url::parse(source).expect("fixture URL should parse");
             assert!(supports_media_url(&url), "{source} should be supported");
         }
         for source in [
-            "https://example.com/article",
-            "https://youtube.com.evil.example/watch?v=example",
+            "file:///tmp/media.mp4",
+            "ftp://media.example.com/episode.mp3",
+            "http://127.0.0.1/private.mp4",
+            "http://192.168.1.10/private.mp3",
+            "http://device.local/private.wav",
         ] {
             let url = reqwest::Url::parse(source).expect("fixture URL should parse");
             assert!(
                 !supports_media_url(&url),
                 "{source} should not be supported"
+            );
+        }
+    }
+
+    #[test]
+    fn media_routing_is_priority_not_an_allowlist() {
+        for source in [
+            "https://www.youtube.com/watch?v=example",
+            "https://www.bilibili.com/video/BVexample",
+            "https://v.douyin.com/example",
+            "https://www.kuaishou.com/short-video/example",
+            "https://v.qq.com/x/cover/example.html",
+            "https://www.acfun.cn/v/ac123",
+            "https://www.instagram.com/reel/example",
+            "https://vimeo.com/123456",
+            "https://soundcloud.com/example/episode",
+            "https://media.example.com/episode.mp3",
+        ] {
+            let url = reqwest::Url::parse(source).expect("fixture URL should parse");
+            assert!(
+                prefers_media_transcription(&url),
+                "{source} should prefer media"
+            );
+        }
+        for source in [
+            "https://example.com/article",
+            "https://x.com/tiernote/status/2091353081376055711",
+            "https://youtube.com.evil.example/article",
+        ] {
+            let url = reqwest::Url::parse(source).expect("fixture URL should parse");
+            assert!(
+                supports_media_url(&url),
+                "{source} remains a yt-dlp candidate"
+            );
+            assert!(
+                !prefers_media_transcription(&url),
+                "{source} should try webpage reading first"
             );
         }
     }
