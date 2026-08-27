@@ -258,6 +258,9 @@
 - **Density:** Comfortable and work-focused: 8px between related controls, 16px within regions, 24-32px between major regions.
 - **Radius:** 4px for compact controls, 7px for inputs and list selections, 8px maximum for cards and dialogs. Pills are reserved for statuses.
 - **Borders:** Use only for pane boundaries, inputs, dialogs, and meaningful grouping. Avoid cards inside cards.
+- **Navigation selection:** Selected rows in the main left navigation and Settings
+  navigation use only one soft neutral background. Do not add a border, inset edge,
+  glow, or drop shadow; typography and the background are enough to show selection.
 - **Text-input focus:** Desktop text inputs and textareas use only their own
   1px border to indicate focus. Never add an outer outline, glow, or focus shadow;
   this is the shared default for new fields. Buttons and links may retain a

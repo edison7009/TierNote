@@ -145,9 +145,7 @@
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--secondary-surface));
   border: 0;
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 14%, var(--cartoon-border)),
-    0 2px 0 var(--cartoon-depth);
+  box-shadow: none;
 }
 
 .nav-home-row.active .nav-button,
@@ -722,8 +720,8 @@
 [data-theme='dark'] .settings-page .settings-nav button.active {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--secondary-surface));
-  border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--cartoon-border));
-  box-shadow: 0 2px 0 var(--cartoon-depth);
+  border: 0;
+  box-shadow: none;
 }
 
 .settings-page .settings-nav button:hover,

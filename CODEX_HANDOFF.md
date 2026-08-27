@@ -333,6 +333,9 @@ or temporary deployment credentials.
   fixed neutral per theme: `#3a3b3d` in light mode and `#c7c7c7` in dark mode.
   Typography supplies hierarchy; muted color is reserved for placeholders, disabled
   states, and genuinely secondary metadata or helper copy.
+- **Flat navigation selection (2026-08-27):** Selected rows in the main left rail
+  and Settings navigation use a soft neutral background only. They have no border,
+  inset edge, glow, or drop shadow.
 - **Auto-hiding scrollbars (2026-08-10):** Main content, settings, provider lists,
   and Markdown editors follow the Coffee-CLI pattern: native WebView scrollbars are
   fully hidden and a narrow real-DOM slider floats over the edge. The slider has no

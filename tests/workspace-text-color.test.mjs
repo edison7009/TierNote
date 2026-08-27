@@ -77,6 +77,17 @@ test('normal text uses one primary color per theme across the desktop shell', ()
   assert.match(css, /\[data-theme='dark'\] \.message-content,[\s\S]*?color:\s*var\(--ink\);/s);
 });
 
+test('sidebar and settings selections use a flat background without an edge or shadow', () => {
+  assert.match(
+    cartoonCss,
+    /\.nav-button\.active,[\s\S]*?\.nav-chat-row\.active:has\(button:focus-visible\)\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--accent\) 8%, var\(--secondary-surface\)\);[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s,
+  );
+  assert.match(
+    cartoonCss,
+    /\.settings-page \.settings-nav button\.active,\s*\[data-theme='dark'\] \.settings-page \.settings-nav button\.active\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--accent\) 8%, var\(--secondary-surface\)\);[^}]*border:\s*0;[^}]*box-shadow:\s*none;/s,
+  );
+});
+
 test('conversation selection follows the chosen surface scheme with regular text', () => {
   assert.match(
     css,
