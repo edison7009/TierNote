@@ -56,10 +56,20 @@ test('cartoon theme keeps secondary text readable in every surface scheme', () =
   );
 });
 
-test('main and contextual rail use a softer content ink than the navigation shell', () => {
-  assert.match(css, /--accent:\s*#3a3b3d;/);
-  assert.match(css, /:root\[data-theme='dark'\]\s*\{[^}]*--accent:\s*#c7c7c7;/s);
-  assert.match(css, /\.main-pane,\s*\.right-rail\s*\{\s*--ink:\s*var\(--accent\);/s);
+test('normal text uses one primary color per theme across the desktop shell', () => {
+  assert.match(
+    cartoonCss,
+    /:root\s*\{[^}]*--text-primary:\s*#3a3b3d;[^}]*--ink:\s*var\(--text-primary\);[^}]*--body-ink:\s*var\(--text-primary\);[^}]*--strong-ink:\s*var\(--text-primary\);/s,
+  );
+  assert.match(
+    cartoonCss,
+    /:root\[data-theme='dark'\]\s*\{[^}]*--text-primary:\s*#c7c7c7;[^}]*--ink:\s*var\(--text-primary\);[^}]*--body-ink:\s*var\(--text-primary\);[^}]*--strong-ink:\s*var\(--text-primary\);/s,
+  );
+  assert.match(cartoonCss, /--nav-text:\s*var\(--text-primary\);/);
+  assert.match(
+    cartoonCss,
+    /\.main-pane,\s*\.right-rail\s*\{\s*--ink:\s*var\(--text-primary\);/s,
+  );
   assert.doesNotMatch(css, /--content-ink:/);
   assert.match(css, /\.tier-items button\s*\{[^}]*color:\s*var\(--ink\);/s);
   assert.match(css, /\[data-theme='dark'\] \.tier-items button\s*\{\s*color:\s*var\(--ink\);/s);

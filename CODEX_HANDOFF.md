@@ -328,11 +328,11 @@ or temporary deployment credentials.
   row edge. Only backend-measured values appear; latency, first
   token, throughput, turn, or step metrics can join the same grammar after the
   runtime starts reporting them.
-- **Softer workspace text (2026-08-11):** The center workspace and right contextual
-  rail reuse the fixed interaction neutral as their scoped ink: `#3a3b3d` in light
-  mode and `#c7c7c7` in dark mode. The left navigation keeps its existing hierarchy.
-  Tier-note labels and chat content must follow the same scoped ink rather than
-  restoring brighter hard-coded colors.
+- **Unified primary text (updated 2026-08-27):** Normal readable text across the
+  title bar, left navigation, center workspace, and right contextual rail uses one
+  fixed neutral per theme: `#3a3b3d` in light mode and `#c7c7c7` in dark mode.
+  Typography supplies hierarchy; muted color is reserved for placeholders, disabled
+  states, and genuinely secondary metadata or helper copy.
 - **Auto-hiding scrollbars (2026-08-10):** Main content, settings, provider lists,
   and Markdown editors follow the Coffee-CLI pattern: native WebView scrollbars are
   fully hidden and a narrow real-DOM slider floats over the edge. The slider has no

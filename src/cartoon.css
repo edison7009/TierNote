@@ -2,9 +2,10 @@
    This layer changes presentation only; layout and product behavior stay native. */
 
 :root {
-  --ink: color-mix(in srgb, #26252a 88%, var(--canvas));
-  --body-ink: color-mix(in srgb, #48464c 84%, var(--canvas));
-  --strong-ink: color-mix(in srgb, #1e1d21 90%, var(--canvas));
+  --text-primary: #3a3b3d;
+  --ink: var(--text-primary);
+  --body-ink: var(--text-primary);
+  --strong-ink: var(--text-primary);
   --muted: color-mix(in srgb, #59555d 90%, var(--canvas));
   --line: color-mix(in srgb, var(--accent) 14%, transparent);
   --paper: #fffdf7;
@@ -14,7 +15,7 @@
   --tertiary-surface: #ece5d4;
   --composer-surface: #fffaf0;
   --chat-user-bubble: #edf0df;
-  --nav-text: var(--body-ink);
+  --nav-text: var(--text-primary);
   --accent: color-mix(in srgb, #343039 76%, var(--sidebar-surface));
   --accent-hover: color-mix(in srgb, #211f25 84%, var(--sidebar-surface));
   --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -32,9 +33,10 @@
 }
 
 :root[data-theme='dark'] {
-  --ink: color-mix(in srgb, #f2f1f4 88%, var(--canvas));
-  --body-ink: color-mix(in srgb, #d9d7dc 84%, var(--canvas));
-  --strong-ink: color-mix(in srgb, #ffffff 90%, var(--canvas));
+  --text-primary: #c7c7c7;
+  --ink: var(--text-primary);
+  --body-ink: var(--text-primary);
+  --strong-ink: var(--text-primary);
   --muted: color-mix(in srgb, #aaa7b0 80%, var(--canvas));
   --line: color-mix(in srgb, var(--accent) 13%, transparent);
   --paper: #20211c;
@@ -44,7 +46,7 @@
   --tertiary-surface: #35352c;
   --composer-surface: #282820;
   --chat-user-bubble: #33382e;
-  --nav-text: var(--body-ink);
+  --nav-text: var(--text-primary);
   --accent: color-mix(in srgb, #f0edf4 74%, var(--sidebar-surface));
   --accent-hover: color-mix(in srgb, #ffffff 84%, var(--sidebar-surface));
   --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
@@ -65,6 +67,19 @@
   background: var(--sidebar-surface);
   border-bottom: 1px solid var(--cartoon-border) !important;
   box-shadow: none !important;
+}
+
+.titlebar-history button:not(:disabled),
+.titlebar-menu-group > button,
+.titlebar-settings-entry,
+[data-theme='dark'] .titlebar-history button:not(:disabled),
+[data-theme='dark'] .titlebar-menu-group > button,
+[data-theme='dark'] .titlebar-settings-entry,
+.tree-folder,
+.tree-child,
+[data-theme='dark'] .tree-folder,
+[data-theme='dark'] .tree-child {
+  color: var(--text-primary);
 }
 
 .titlebar-history button,
@@ -217,6 +232,11 @@
 [data-theme='dark'] .content-scroll,
 [data-theme='dark'] .composer-wrap {
   background: var(--paper);
+}
+
+.main-pane,
+.right-rail {
+  --ink: var(--text-primary);
 }
 
 .main-pane,
