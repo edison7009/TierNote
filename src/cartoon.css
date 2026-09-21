@@ -505,16 +505,16 @@
 }
 
 .note-header {
-  padding: 18px 20px;
-  background: var(--cartoon-panel);
-  border: 1px solid var(--cartoon-border);
-  border-radius: 17px 14px 19px 15px;
-  box-shadow: 0 4px 0 color-mix(in srgb, var(--cartoon-depth) 84%, transparent);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 [data-theme='dark'] .note-header {
-  background: var(--cartoon-cover);
-  box-shadow: 0 4px 0 var(--cartoon-cover-depth);
+  background: transparent;
+  box-shadow: none;
 }
 
 [data-theme='dark'] .home-view .hero {
@@ -534,7 +534,6 @@
   border-top-style: dashed;
 }
 
-.note-summary,
 .markdown-editor {
   background: var(--cartoon-panel);
   border: 1px solid var(--cartoon-border);

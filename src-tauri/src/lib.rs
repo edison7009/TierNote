@@ -478,8 +478,12 @@ fn my_info_root() -> PathBuf {
     workspace_home().join("我的资料")
 }
 
-fn default_knowledge_root() -> PathBuf {
-    workspace_home().join("我的笔记(演示)")
+fn default_knowledge_root(locale: &str) -> PathBuf {
+    workspace_home().join(if locale == "en" {
+        "The Best-Value Life Guide"
+    } else {
+        "高效人生指南"
+    })
 }
 
 fn migrate_path_without_overwrite(source: &Path, target: &Path) -> Result<bool, String> {
@@ -1763,20 +1767,186 @@ fn load_model_catalog(_refresh: bool) -> Result<Value, String> {
 }
 
 const DEMO_NOTES: &[(&str, &str)] = &[
-    ("准备面试.md", "dossiers/prepare-interview.md"),
-    ("慢跑20分.md", "dossiers/twenty-minute-jog.md"),
-    ("做份沙拉.md", "dossiers/make-salad.md"),
-    ("读小王子.md", "dossiers/read-little-prince.md"),
-    ("送妈妈礼物.md", "dossiers/call-family.md"),
-    ("去图书馆.md", "dossiers/clear-inbox.md"),
-    ("整理桌面.md", "dossiers/tidy-desk.md"),
-    ("学做意面.md", "dossiers/cook-pasta.md"),
-    ("周末旅行计划.md", "dossiers/watch-a-favorite-show.md"),
-    ("帮朋友P图.md", "dossiers/back-up-photos.md"),
-    ("练习演讲.md", "dossiers/practice-a-presentation.md"),
-    ("回复邮件.md", "dossiers/reply-to-an-important-email.md"),
-    ("写张明信片.md", "dossiers/write-a-postcard.md"),
-    ("试新咖啡.md", "dossiers/try-a-new-cafe.md"),
+    ("01-不要早死.md", "dossiers/01-不要早死.md"),
+    ("01-不要早死.en.md", "dossiers/01-不要早死.en.md"),
+    ("02-不要慢慢死.md", "dossiers/02-不要慢慢死.md"),
+    ("02-不要慢慢死.en.md", "dossiers/02-不要慢慢死.en.md"),
+    ("03-不要浪费精力.md", "dossiers/03-不要浪费精力.md"),
+    ("03-不要浪费精力.en.md", "dossiers/03-不要浪费精力.en.md"),
+    ("04-不要浪费时间.md", "dossiers/04-不要浪费时间.md"),
+    ("04-不要浪费时间.en.md", "dossiers/04-不要浪费时间.en.md"),
+    ("05-不要浪费钱.md", "dossiers/05-不要浪费钱.md"),
+    ("05-不要浪费钱.en.md", "dossiers/05-不要浪费钱.en.md"),
+    ("06-反面清单.md", "dossiers/06-反面清单.md"),
+    ("06-反面清单.en.md", "dossiers/06-反面清单.en.md"),
+    ("07-没钱的时候怎么活.md", "dossiers/07-没钱的时候怎么活.md"),
+    (
+        "07-没钱的时候怎么活.en.md",
+        "dossiers/07-没钱的时候怎么活.en.md",
+    ),
+    ("08-别把自己搭进去.md", "dossiers/08-别把自己搭进去.md"),
+    (
+        "08-别把自己搭进去.en.md",
+        "dossiers/08-别把自己搭进去.en.md",
+    ),
+    (
+        "09-普通人容易踩的法律红线.md",
+        "dossiers/09-普通人容易踩的法律红线.md",
+    ),
+    (
+        "09-普通人容易踩的法律红线.en.md",
+        "dossiers/09-普通人容易踩的法律红线.en.md",
+    ),
+    (
+        "10-恋爱和结婚划不划算.md",
+        "dossiers/10-恋爱和结婚划不划算.md",
+    ),
+    (
+        "10-恋爱和结婚划不划算.en.md",
+        "dossiers/10-恋爱和结婚划不划算.en.md",
+    ),
+    (
+        "11-程序员和技术人容易踩的红线.md",
+        "dossiers/11-程序员和技术人容易踩的红线.md",
+    ),
+    (
+        "11-程序员和技术人容易踩的红线.en.md",
+        "dossiers/11-程序员和技术人容易踩的红线.en.md",
+    ),
+    ("12-创业与做生意.md", "dossiers/12-创业与做生意.md"),
+    ("12-创业与做生意.en.md", "dossiers/12-创业与做生意.en.md"),
+    ("13-紧急情况.md", "dossiers/13-紧急情况.md"),
+    ("13-紧急情况.en.md", "dossiers/13-紧急情况.en.md"),
+    ("14-账号与信息安全.md", "dossiers/14-账号与信息安全.md"),
+    (
+        "14-账号与信息安全.en.md",
+        "dossiers/14-账号与信息安全.en.md",
+    ),
+    ("15-租房与买房.md", "dossiers/15-租房与买房.md"),
+    ("15-租房与买房.en.md", "dossiers/15-租房与买房.en.md"),
+    (
+        "16-得了慢性病之后怎么活.md",
+        "dossiers/16-得了慢性病之后怎么活.md",
+    ),
+    (
+        "16-得了慢性病之后怎么活.en.md",
+        "dossiers/16-得了慢性病之后怎么活.en.md",
+    ),
+    ("17-家里有老人.md", "dossiers/17-家里有老人.md"),
+    ("17-家里有老人.en.md", "dossiers/17-家里有老人.en.md"),
+    ("18-养孩子划不划算.md", "dossiers/18-养孩子划不划算.md"),
+    (
+        "18-养孩子划不划算.en.md",
+        "dossiers/18-养孩子划不划算.en.md",
+    ),
+    ("19-在职离职和工伤.md", "dossiers/19-在职离职和工伤.md"),
+    (
+        "19-在职离职和工伤.en.md",
+        "dossiers/19-在职离职和工伤.en.md",
+    ),
+    (
+        "20-刚出生的孩子怎么带.md",
+        "dossiers/20-刚出生的孩子怎么带.md",
+    ),
+    (
+        "20-刚出生的孩子怎么带.en.md",
+        "dossiers/20-刚出生的孩子怎么带.en.md",
+    ),
+    (
+        "21-出国旅行与境外安全.md",
+        "dossiers/21-出国旅行与境外安全.md",
+    ),
+    (
+        "21-出国旅行与境外安全.en.md",
+        "dossiers/21-出国旅行与境外安全.en.md",
+    ),
+    ("22-怎么放松.md", "dossiers/22-怎么放松.md"),
+    ("22-怎么放松.en.md", "dossiers/22-怎么放松.en.md"),
+    ("23-学什么技能划算.md", "dossiers/23-学什么技能划算.md"),
+    (
+        "23-学什么技能划算.en.md",
+        "dossiers/23-学什么技能划算.en.md",
+    ),
+    ("24-看病.md", "dossiers/24-看病.md"),
+    ("24-看病.en.md", "dossiers/24-看病.en.md"),
+    (
+        "25-人走了以后要办什么.md",
+        "dossiers/25-人走了以后要办什么.md",
+    ),
+    (
+        "25-人走了以后要办什么.en.md",
+        "dossiers/25-人走了以后要办什么.en.md",
+    ),
+    ("26-做一个网站或平台.md", "dossiers/26-做一个网站或平台.md"),
+    (
+        "26-做一个网站或平台.en.md",
+        "dossiers/26-做一个网站或平台.en.md",
+    ),
+    ("27-怀孕和生产.md", "dossiers/27-怀孕和生产.md"),
+    ("27-怀孕和生产.en.md", "dossiers/27-怀孕和生产.en.md"),
+    (
+        "28-别为了外形把身体搞坏.md",
+        "dossiers/28-别为了外形把身体搞坏.md",
+    ),
+    (
+        "28-别为了外形把身体搞坏.en.md",
+        "dossiers/28-别为了外形把身体搞坏.en.md",
+    ),
+    ("29-遭遇重大打击之后.md", "dossiers/29-遭遇重大打击之后.md"),
+    (
+        "29-遭遇重大打击之后.en.md",
+        "dossiers/29-遭遇重大打击之后.en.md",
+    ),
+    ("30-上学以后的孩子.md", "dossiers/30-上学以后的孩子.md"),
+    (
+        "30-上学以后的孩子.en.md",
+        "dossiers/30-上学以后的孩子.en.md",
+    ),
+    (
+        "31-十八岁之后有哪几条路.md",
+        "dossiers/31-十八岁之后有哪几条路.md",
+    ),
+    (
+        "31-十八岁之后有哪几条路.en.md",
+        "dossiers/31-十八岁之后有哪几条路.en.md",
+    ),
+    ("32-出国留学.md", "dossiers/32-出国留学.md"),
+    ("32-出国留学.en.md", "dossiers/32-出国留学.en.md"),
+];
+
+const ENGLISH_DEMO_FILE_NAMES: &[&str] = &[
+    "01-Do Not Die Early.md",
+    "02-Don't Die Slowly.md",
+    "03-Don't Waste Energy.md",
+    "04-Don't Waste Time.md",
+    "05-Don't Waste Money.md",
+    "06-The Negative List.md",
+    "07-How to Live When You Have No Money.md",
+    "08-Don't Get Yourself Locked Up - Law and Property Safety.md",
+    "09-Legal Red Lines That Ordinary People Easily Trip Over.md",
+    "10-Are Dating and Marriage Worth It.md",
+    "11-Red Lines That Programmers and Tech People Easily Cross.md",
+    "12-Starting a Business and Doing Deals.md",
+    "13-Emergencies - What to Do First.md",
+    "14-Account and Information Security.md",
+    "15-Renting and Buying a Home.md",
+    "16-How to Live After a Chronic Disease Diagnosis.md",
+    "17-When There Are Elderly People at Home.md",
+    "18-Does Raising a Child Pay Off.md",
+    "19-Employment Leaving the Job and Work Injuries.md",
+    "20-How to Care for a Newborn.md",
+    "21-Going Abroad Travel and Safety Overseas.md",
+    "22-How to Relax.md",
+    "23-Which Skills Are Worth Learning.md",
+    "24-Seeing a Doctor.md",
+    "25-What Needs to Be Done After a Person Dies.md",
+    "26-Building a Website or Platform.md",
+    "27-Pregnancy and Childbirth.md",
+    "28-Don't Wreck Your Body for Your Appearance.md",
+    "29-After a Major Life Blow.md",
+    "30-Children Once They Start School.md",
+    "31-What Roads Are Open After Eighteen.md",
+    "32-Studying Abroad.md",
 ];
 
 const MY_INFO_PLAN_FILES: &[&str] = &[
@@ -1855,15 +2025,48 @@ fn initialize_starter_once(
         .map_err(|error| format!("Could not finish starter setup: {error}"))
 }
 
-fn ensure_demo_library(root: &Path) -> Result<(), String> {
-    initialize_starter_once(root, "demo", || {
+fn ensure_demo_library(root: &Path, locale: &str) -> Result<(), String> {
+    initialize_starter_once(root, &format!("life-guide-{locale}"), || {
+        let mut english_index = 0;
         for (file_name, source_key) in DEMO_NOTES {
+            let is_english = source_key.ends_with(".en.md");
+            if (locale == "en") != is_english {
+                continue;
+            }
+            let (file_name, content) = if is_english {
+                let file_name = ENGLISH_DEMO_FILE_NAMES
+                    .get(english_index)
+                    .ok_or_else(|| "English starter filename is missing".to_string())?;
+                english_index += 1;
+                (
+                    *file_name,
+                    set_frontmatter_field(starter_content(source_key)?, "translation_of", None),
+                )
+            } else {
+                (*file_name, starter_content(source_key)?.to_string())
+            };
+            let content = strip_starter_metadata_comments(&content);
             let path = root.join(file_name);
-            fs::write(&path, starter_content(source_key)?)
+            fs::write(&path, content)
                 .map_err(|error| format!("Could not write demo note: {error}"))?;
         }
         Ok(())
     })
+}
+
+fn strip_starter_metadata_comments(markdown: &str) -> String {
+    let mut content = markdown
+        .lines()
+        .filter(|line| {
+            let trimmed = line.trim();
+            !(trimmed.starts_with("<!--") && trimmed.ends_with("-->"))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if markdown.ends_with('\n') {
+        content.push('\n');
+    }
+    content
 }
 
 fn ensure_my_info(my_info: &Path) -> Result<(), String> {
@@ -2556,18 +2759,29 @@ fn move_tier_item(
 
 #[tauri::command]
 fn load_library(root: Option<String>, locale: Option<String>) -> Result<LibrarySnapshot, String> {
-    let managed_root = default_knowledge_root();
     let locale = locale
         .filter(|value| value == "en")
         .unwrap_or_else(|| "zh".to_string());
+    let managed_root = default_knowledge_root(&locale);
+    let previous_managed_root = workspace_home().join("高价值人生指南");
+    if locale == "zh" {
+        migrate_path_without_overwrite(&previous_managed_root, &managed_root)?;
+    }
     let root = root
         .filter(|value| !value.trim().is_empty())
         .map(PathBuf::from)
+        .map(|path| {
+            if locale == "zh" && path == previous_managed_root {
+                managed_root.clone()
+            } else {
+                path
+            }
+        })
         .unwrap_or_else(|| managed_root.clone());
     ensure_my_info(&my_info_root())?;
     memory::migrate_legacy_store(&my_info_root())?;
     if root == managed_root {
-        ensure_demo_library(&root)?;
+        ensure_demo_library(&root, &locale)?;
     }
     let connected = root.is_dir();
     let priorities = if connected {
@@ -5066,15 +5280,66 @@ mod tests {
     }
 
     #[test]
+    fn localized_life_guide_seeds_one_32_note_tiered_edition() {
+        assert!(default_knowledge_root("zh").ends_with("高效人生指南"));
+        assert!(default_knowledge_root("en").ends_with("The Best-Value Life Guide"));
+        assert_eq!(DEMO_NOTES.len(), 64);
+        assert_eq!(ENGLISH_DEMO_FILE_NAMES.len(), 32);
+        for locale in ["zh", "en"] {
+            let root = temp_fixture(&format!("life-guide-{locale}"));
+            ensure_demo_library(&root, locale).expect("life guide should initialize");
+            assert_eq!(count_markdown_files(&root), 32);
+            let priorities = load_priorities(&root, locale);
+            assert_eq!(priorities.len(), 32);
+            for note in &priorities {
+                let markdown = fs::read_to_string(root.join(&note.file_path))
+                    .expect("seeded note should be readable");
+                assert!(
+                    !markdown.contains("<!--"),
+                    "visible metadata in {}",
+                    note.id
+                );
+            }
+            assert_eq!(
+                ["T1", "T2", "T3", "T4", "T5"]
+                    .map(|tier| priorities.iter().filter(|note| note.tier == tier).count()),
+                [6, 6, 7, 6, 7]
+            );
+            assert_eq!(
+                priorities
+                    .iter()
+                    .map(|note| {
+                        note.title
+                            .split_once('.')
+                            .and_then(|(number, _)| number.parse::<usize>().ok())
+                            .expect("starter title should begin with its chapter number")
+                    })
+                    .collect::<Vec<_>>(),
+                (1..=32).collect::<Vec<_>>()
+            );
+            if locale == "en" {
+                assert!(root.join(ENGLISH_DEMO_FILE_NAMES[0]).is_file());
+                assert!(priorities
+                    .iter()
+                    .any(|note| note.title == "01. Do Not Die Early"));
+            } else {
+                assert!(root.join(DEMO_NOTES[0].0).is_file());
+                assert!(priorities.iter().any(|note| note.title == "01. 不要早死"));
+            }
+            fs::remove_dir_all(root).expect("fixture should be removed");
+        }
+    }
+
+    #[test]
     fn demo_library_is_seeded_once_and_never_repaired() {
         let root = temp_fixture("demo-once");
-        ensure_demo_library(&root).expect("demo library should initialize");
+        ensure_demo_library(&root, "zh").expect("demo library should initialize");
         let preserved = root.join(DEMO_NOTES[0].0);
-        let deleted = root.join(DEMO_NOTES[1].0);
+        let deleted = root.join(DEMO_NOTES[2].0);
         fs::write(&preserved, "user edited demo content").expect("demo note should be editable");
         fs::remove_file(&deleted).expect("demo note should be removable");
 
-        ensure_demo_library(&root).expect("later startup should succeed");
+        ensure_demo_library(&root, "zh").expect("later startup should succeed");
 
         assert_eq!(
             fs::read_to_string(preserved).expect("edited note should remain"),
@@ -5090,7 +5355,7 @@ mod tests {
         fs::create_dir_all(&root).expect("fixture directory should exist");
         fs::write(root.join("user-note.md"), "user content").expect("user note should be writable");
 
-        ensure_demo_library(&root).expect("existing library should be adopted");
+        ensure_demo_library(&root, "zh").expect("existing library should be adopted");
 
         assert!(root.join(".starter-pack-initialized").is_file());
         assert!(!root.join(DEMO_NOTES[0].0).exists());

@@ -5,6 +5,7 @@ import test from 'node:test';
 const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const i18nSource = await readFile(new URL('../src/i18n.ts', import.meta.url), 'utf8');
 const cssSource = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
+const cartoonCssSource = await readFile(new URL('../src/cartoon.css', import.meta.url), 'utf8');
 const mediaManifest = await readFile(new URL('../src-tauri/builtin-plugins/tiernote-media/tiernote-plugin.json', import.meta.url), 'utf8');
 const documentsManifest = await readFile(new URL('../src-tauri/builtin-plugins/tiernote-documents/tiernote-plugin.json', import.meta.url), 'utf8');
 const presentationManifest = await readFile(new URL('../src-tauri/builtin-plugins/tiernote-presentation/tiernote-plugin.json', import.meta.url), 'utf8');
@@ -36,6 +37,29 @@ test('note title actions select the matching built-in creation skill without sen
   )?.[0] ?? '';
   assert.match(shortcut, /setSelectedSkillId\(skillId\)/);
   assert.doesNotMatch(shortcut, /handleSend|startAgentTurn|sendAgentMessage/);
+});
+
+test('note reading keeps actions but removes the summary card and header panel', () => {
+  assert.doesNotMatch(appSource, /className=\{`note-summary/);
+  assert.doesNotMatch(appSource, /summary=\{noteSummary\}/);
+  assert.match(
+    cartoonCssSource,
+    /\.note-header\s*\{[\s\S]*?padding:\s*0;[\s\S]*?background:\s*transparent;[\s\S]*?border:\s*0;[\s\S]*?box-shadow:\s*none;/,
+  );
+  assert.match(appSource, /className="note-actions note-actions-primary"/);
+  assert.match(appSource, /className="note-actions note-actions-secondary"/);
+});
+
+test('note reading limits line length and gives lists a visible rhythm', () => {
+  assert.match(
+    cssSource,
+    /\.page\.note-view\s*\{[\s\S]*?width:\s*min\(820px,[\s\S]*?padding-top:\s*14px;/,
+  );
+  assert.match(
+    cssSource,
+    /\.markdown-body\s*\{[\s\S]*?max-width:\s*760px;[\s\S]*?line-height:\s*1\.8;/,
+  );
+  assert.match(cssSource, /\.markdown-body li \+ li\s*\{\s*margin-top:\s*6px;/);
 });
 test('mobile long image is removed instead of remaining as a disabled future action', () => {
   assert.doesNotMatch(appSource, /Smartphone|mobileLongImage|note-action-future/);

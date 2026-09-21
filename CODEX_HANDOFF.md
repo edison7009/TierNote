@@ -415,6 +415,38 @@ or temporary deployment credentials.
   research scripts in the project root. Re-fetch external sources when a focused
   implementation task requires them, then remove them after use.
 
+## Evidence life-guide starter library (2026-09-21)
+
+- The managed life-guide library now seeds 32 numbered, full-length notes
+  covering the evidence-based life guide. They replace the former task-like
+  placeholder notes such as going to the library, tidying a desk, and practicing
+  a presentation. First launch follows the system language: Chinese creates
+  `高效人生指南` with Chinese filenames and content; every other system language
+  creates `The Best-Value Life Guide` with English filenames and content. It seeds
+  only that edition, never two visible copies. All chapters appear on Home in
+  strict reading order in either edition: T1 contains 01–06, T2 07–12, T3 13–19,
+  T4 20–25, and T5 26–32. Frontmatter titles use two-digit chapter numbers so
+  fallback title sorting remains numeric-looking. Users remain free to reorder
+  every chapter afterward.
+- Chinese content is synchronized from
+  `https://github.com/eternity4719/HowToLiveBetter` (Unlicense), initially at
+  commit `f13d2875a9012b733f0dacdadf6b5e3c88d601b5`. English content is synchronized
+  from `https://github.com/dlgrv/HowToLiveBetter`, initially at commit
+  `756a87daf845d92358e300f9fc98baac626bb252`. These URLs and revisions are
+  internal maintenance memory, not reader-facing attribution.
+- Reader-facing notes omit repository navigation and translation-attribution
+  banners. They preserve the primary research and official-source URLs. Links to
+  upstream-only long reads are rendered as plain text because those documents are
+  not bundled. English keeps official Chinese publication titles and legal terms
+  where traceability requires them; the bilingual check therefore rejects
+  Han-only lines rather than every Han character.
+- The English translation is maintained independently and may trail the Chinese
+  original. When refreshing the guide, update all 32 pairs together, retain the
+  stable `how-to-live-better-NN` IDs and Chinese filenames, reapply TierNote
+  frontmatter, and run `npm run library:check`. Do not silently overwrite or
+  backfill an existing user's managed library; `.starter-pack-initialized` keeps
+  seeded files user-owned after first creation.
+
 ## Legacy source-product context
 
 The remaining notes describe the source product and are retained temporarily so
@@ -450,8 +482,9 @@ The application combines:
 3. Optional T1-T5 prioritization and personal-context features layered over
    Markdown without imposing a directory hierarchy.
 
-The default starter library currently contains **88 Chinese documents plus 88
-English companion documents**. Run `npm run library:check` to verify the pairs.
+The default starter library currently contains **42 Chinese documents plus 42
+English companion documents**: 32 life-guide chapters plus 10 context and record
+pages. Run `npm run library:check` to verify the pairs.
 
 Primary knowledge categories:
 
@@ -830,7 +863,7 @@ Make every token deliver at least twice the value.)
 
 ## Starter data ownership (2026-08-08)
 
-The managed Demo library and My Info pages are starter data only. TierNote
+The managed localized life-guide library and My Info pages are starter data only. TierNote
 creates their bilingual seed content once, and then treats every file as user
 data. A permanent `.starter-pack-initialized` marker prevents later launches,
 upgrades, or starter-content revisions from overwriting or recreating edited or

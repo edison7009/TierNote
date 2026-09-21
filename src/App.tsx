@@ -22,7 +22,6 @@ import {
   Minus,
   Monitor,
   Moon,
-  ChevronDown,
   NotebookPen,
   Pill,
   Plus,
@@ -156,10 +155,7 @@ import {
   chatCompletion,
   type DirectoryEntry,
 } from './api';
-import {
-  AGENT_CONTEXT_MAX_BYTES,
-  estimateContextBytes,
-} from './chat/contextUsage';
+import { estimateContextBytes } from './chat/contextUsage';
 import { fallbackLibrary, fallbackMarkdown } from './data';
 import { WeatherAmbient } from './home/WeatherAmbient';
 import { translate, type TranslationKey } from './i18n';
@@ -293,47 +289,6 @@ function resolveCurrency(currencyMode: CurrencyMode, locale: Locale): 'CNY' | 'U
   return currencyMode === 'auto' ? (locale === 'zh' ? 'CNY' : 'USD') : currencyMode;
 }
 
-function estimateModelCost(
-  usage: LlmUsage,
-  config: ModelConfig,
-  currency: 'CNY' | 'USD',
-  catalog: ModelCatalog,
-): number | null {
-  const catalogModel = getCatalogModel(catalog, config.providerId, config.model);
-  if (config.customModels.includes(config.model) || !catalogModel) return null;
-  const identity = `${config.baseUrl} ${config.model}`.toLowerCase();
-  let prices: {
-    cacheHit: number;
-    cacheMiss: number;
-    cacheWrite: number;
-    output: number;
-  } | null = null;
-  if (currency === 'CNY' && identity.includes('deepseek')) {
-    // DeepSeek publishes separate regional prices; do not convert them as exchange rates.
-    const pro = /v4[-_. ]?pro/.test(identity);
-    prices = pro
-      ? { cacheHit: 0.025, cacheMiss: 3, cacheWrite: 3, output: 6 }
-      : { cacheHit: 0.02, cacheMiss: 1, cacheWrite: 1, output: 2 };
-  } else if (currency === 'USD') {
-    const cost = catalogModel.cost;
-    if (cost?.input != null && cost.output != null) {
-      prices = {
-        cacheHit: cost.cacheRead ?? cost.input,
-        cacheMiss: cost.input,
-        cacheWrite: cost.cacheWrite ?? cost.input,
-        output: cost.output,
-      };
-    }
-  }
-  if (!prices) return null;
-  return (
-    usage.cacheHitTokens * prices.cacheHit
-    + usage.cacheMissTokens * prices.cacheMiss
-    + usage.cacheWriteTokens * prices.cacheWrite
-    + usage.completionTokens * prices.output
-  ) / 1_000_000;
-}
-
 function createAmbientAssignments(count: number) {
   const assignments: Array<{
     delay: string;
@@ -447,6 +402,12 @@ function useStoredState<T>(key: string, initial: T): [T, (value: T) => void] {
     }
   };
   return [state, update];
+}
+
+function systemLocale(): Locale {
+  return typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('zh')
+    ? 'zh'
+    : 'en';
 }
 
 function bindAutoHideScrollbar(
@@ -1481,7 +1442,7 @@ type ToastState = {
 };
 
 function App() {
-  const [locale, setLocale] = useStoredState<Locale>(storageKey('locale'), 'zh');
+  const [locale, setLocale] = useStoredState<Locale>(storageKey('locale'), systemLocale());
   const [themeMode, setThemeMode] = useStoredState<ThemeMode>(
     storageKey('theme'),
     'light',
@@ -1689,7 +1650,6 @@ function App() {
   const [activeConversationId, setActiveConversationId] = useState('');
   const [unreadConversationIds, setUnreadConversationIds] = useState<string[]>([]);
   const [loadingConversations, setLoadingConversations] = useState(true);
-  const [contextBytes, setContextBytes] = useState(0);
   const [usageByConversation, setUsageByConversation] = useState<Record<string, ConversationUsage>>(
     loadConversationUsage,
   );
@@ -2770,13 +2730,6 @@ function App() {
   }, [locale]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setContextBytes(estimateContextBytes(chatMessages));
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [chatMessages]);
-
-  useEffect(() => {
     try {
       writeStorageValue(CONVERSATION_USAGE_KEY, JSON.stringify(usageByConversation));
     } catch {
@@ -3467,7 +3420,6 @@ function App() {
                   internalTargets={internalNoteTargets}
                   onInternalNavigate={openInternalNote}
                   onBack={goBack}
-                  summary={noteSummary}
                   notePath={noteRelativePath}
                   isEditing={railEditorTarget?.relativePath === noteRelativePath}
                   onToggleEdit={() =>
@@ -3502,7 +3454,6 @@ function App() {
                   internalTargets={internalNoteTargets}
                   onInternalNavigate={openInternalNote}
                   onBack={goBack}
-                  summary={noteSummary}
                   notePath={noteRelativePath}
                   isEditing={railEditorTarget?.relativePath === noteRelativePath}
                   onToggleEdit={() =>
@@ -3552,7 +3503,6 @@ function App() {
                   internalTargets={internalNoteTargets}
                   onInternalNavigate={openInternalNote}
                   onBack={goBack}
-                  summary={noteSummary}
                   notePath={noteRelativePath}
                   isEditing={railEditorTarget?.relativePath === noteRelativePath}
                   onToggleEdit={() =>
@@ -3625,9 +3575,6 @@ function App() {
           currentPagePrimary={composerContextPrimaryLabel}
           currentPageCount={composerContextCountLabel}
           onClearCurrentPage={dismissComposerContext}
-          contextBytes={contextBytes}
-          contextMaxBytes={AGENT_CONTEXT_MAX_BYTES}
-          usage={usageByConversation[activeConversationId] || EMPTY_USAGE}
           modelConfig={modelConfig}
           modelSettings={modelSettings}
           modelCatalog={modelCatalog}
@@ -3640,7 +3587,6 @@ function App() {
           }}
           onModelChange={selectComposerModel}
           onReasoningEffortChange={selectReasoningEffort}
-          currencyMode={currencyMode}
           locale={locale}
         />
       </main>
@@ -6923,7 +6869,6 @@ function NoteView({
   tier,
   markdown,
   loading,
-  summary,
   locale,
   currentTarget,
   internalTargets,
@@ -6942,7 +6887,6 @@ function NoteView({
   tier?: string;
   markdown: string;
   loading: boolean;
-  summary: NoteSummaryRecord | null;
   locale: Locale;
   currentTarget: Omit<InternalNoteTarget, 'label'>;
   internalTargets: InternalNoteTarget[];
@@ -6972,11 +6916,6 @@ function NoteView({
   const copyTimerRef = useRef<number | null>(null);
   const markdownBodyRef = useRef<HTMLDivElement>(null);
   const [textMenu, setTextMenu] = useState<{ x: number; y: number } | null>(null);
-  const [noteSummaryExpanded, setNoteSummaryExpanded] = useState(false);
-
-  useEffect(() => {
-    setNoteSummaryExpanded(false);
-  }, [notePath, summary?.text]);
 
   const handleCopyFullText = async () => {
     if (!markdown.trim()) return;
@@ -7182,34 +7121,6 @@ function NoteView({
             </button>
           </div>
         </div>
-        {!loading && summary?.text && (
-          <section className={`note-summary${summary.source === 'ai' ? ' is-ai' : ''}`}>
-            <button
-              type="button"
-              className="note-summary-head"
-              aria-expanded={noteSummaryExpanded}
-              onClick={() => setNoteSummaryExpanded((current) => !current)}
-            >
-              <span className="note-summary-toggle">
-                {noteSummaryExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                <strong>{translate(locale, 'noteSummary')}</strong>
-              </span>
-              <small>{translate(locale, 'noteSummaryHint')}</small>
-            </button>
-            {noteSummaryExpanded && (
-              <div className="note-summary-body">
-                <p>{summary.text}</p>
-                {summary.source === 'local' && (
-                  <small>
-                    {summary.status === 'loading'
-                      ? translate(locale, 'noteSummaryLoading')
-                      : translate(locale, 'noteSummaryLocal')}
-                  </small>
-                )}
-              </div>
-            )}
-          </section>
-        )}
       </div>
       {loading ? (
         <div className="loading-state compact">
@@ -8177,9 +8088,6 @@ function ChatComposer({
   currentPagePrimary,
   currentPageCount,
   onClearCurrentPage,
-  contextBytes,
-  contextMaxBytes,
-  usage,
   modelConfig,
   modelSettings,
   modelCatalog,
@@ -8189,7 +8097,6 @@ function ChatComposer({
   onOpenSkillSettings,
   onModelChange,
   onReasoningEffortChange,
-  currencyMode,
   locale,
 }: {
   busy: boolean;
@@ -8203,9 +8110,6 @@ function ChatComposer({
   currentPagePrimary?: string;
   currentPageCount?: string;
   onClearCurrentPage: () => void;
-  contextBytes: number;
-  contextMaxBytes: number;
-  usage: ConversationUsage;
   modelConfig: ModelConfig;
   modelSettings: ModelSettings;
   modelCatalog: ModelCatalog;
@@ -8215,7 +8119,6 @@ function ChatComposer({
   onOpenSkillSettings: () => void;
   onModelChange: (providerKey: string, model: string) => void;
   onReasoningEffortChange: (effort: ReasoningEffort) => void;
-  currencyMode: CurrencyMode;
   locale: Locale;
 }) {
   const [value, setValue] = useState('');
@@ -8250,25 +8153,6 @@ function ChatComposer({
   const activeSkills = skillCatalog.skills.filter(
     (skill) => skill.categoryId === activeSkillGroup?.id && skill.enabled,
   );
-  const cacheTokens = usage.cacheHitTokens + usage.cacheMissTokens + usage.cacheWriteTokens;
-  const cacheHitRate = cacheTokens > 0
-    ? `${Math.round((usage.cacheHitTokens / cacheTokens) * 100)}%`
-    : usage.requestCount === 0 ? '0%' : '—';
-  const contextPercent = `${Math.min(100, Math.round((contextBytes / contextMaxBytes) * 100))}%`;
-  const currency = resolveCurrency(currencyMode, locale);
-  const currencySymbol = currency === 'CNY' ? '¥' : '$';
-  const cost = estimateModelCost(usage, modelConfig, currency, modelCatalog);
-  const formattedCost = cost == null
-    ? null
-    : cost < 0.01
-      ? cost.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')
-      : cost.toFixed(2);
-  const costLabel = usage.requestCount === 0
-    ? `${currencySymbol}0.00`
-    : cost == null
-      ? '—'
-      : `${currencySymbol}${formattedCost}`;
-  const numberFormat = new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US');
   const reasoningPosition = Math.min(
     Math.max(0, reasoningLevels.length - 1),
     Math.max(0, previewReasoningPosition),
@@ -8767,25 +8651,6 @@ function ChatComposer({
           onClose={() => setTextMenu(null)}
         />
       )}
-      <div className="composer-metrics" aria-label={locale === 'zh' ? 'AI 用量统计' : 'AI usage'}>
-        <span className="composer-metric-group">
-          {numberFormat.format(usage.requestCount)} {locale === 'zh' ? '次请求' : usage.requestCount === 1 ? 'request' : 'requests'}
-        </span>
-        <span className="composer-metric-group">
-          <b>{locale === 'zh' ? '缓存命中' : 'Cache hit'}</b>{cacheHitRate}
-        </span>
-        <span className="composer-metric-group composer-metric-token-group">
-          <span><b>{locale === 'zh' ? '输入' : 'Input'}</b>{formatCompactTokens(usage.promptTokens)}</span>
-          <i aria-hidden="true">·</i>
-          <span><b>{locale === 'zh' ? '输出' : 'Output'}</b>{formatCompactTokens(usage.completionTokens)}</span>
-        </span>
-        <span className="composer-metric-group">
-          <b>{locale === 'zh' ? '上下文' : 'Context'}</b>{contextPercent}
-        </span>
-        <span className="composer-metric-group">
-          <b>{locale === 'zh' ? '费用' : 'Cost'}</b>{costLabel}
-        </span>
-      </div>
     </div>
   );
 }

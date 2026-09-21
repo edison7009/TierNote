@@ -31,6 +31,12 @@ function markdownBody(markdown) {
   return markdown.replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, '');
 }
 
+function hasUntranslatedHanLine(markdown) {
+  return markdownBody(markdown)
+    .split(/\r?\n/)
+    .some((line) => /\p{Script=Han}/u.test(line) && !/[A-Za-z]{3}/.test(line));
+}
+
 const allFiles = markdownFiles(libraryRoot);
 const sourceFiles = allFiles.filter((path) => !path.endsWith('.en.md'));
 const englishFiles = allFiles.filter((path) => path.endsWith('.en.md'));
@@ -51,7 +57,10 @@ for (const source of sourceFiles) {
   if (fieldValue(markdown, 'translation_of') !== relativePath(source)) {
     errors.push(`Invalid translation_of: ${relativePath(companion)}`);
   }
-  if (/\p{Script=Han}/u.test(markdownBody(markdown))) {
+  // English citations and legal/administrative terms may retain their official
+  // Chinese names. Reject a Han-only line, but allow those traceable names
+  // when they appear inside otherwise English prose or a Sources field.
+  if (hasUntranslatedHanLine(markdown)) {
     errors.push(`Untranslated Han characters in body: ${relativePath(companion)}`);
   }
   for (const url of markdownLinkUrls(sourceMarkdown)) {

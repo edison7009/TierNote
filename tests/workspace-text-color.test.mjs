@@ -21,17 +21,6 @@ test('conversation content stays inside the resized center pane', () => {
   );
 });
 
-test('composer metrics center each group in an equal invisible region', () => {
-  assert.match(
-    css,
-    /\.composer-metrics\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(5, minmax\(0, 1fr\)\);[^}]*column-gap:\s*0;/s,
-  );
-  assert.match(
-    css,
-    /\.composer-metric-group\s*\{[^}]*justify-content:\s*center;[^}]*min-width:\s*0;[^}]*white-space:\s*nowrap;/s,
-  );
-});
-
 test('conversation rail uses optically even gaps around its divider', () => {
   assert.match(cartoonCss, /\.rail-header\s*\{[^}]*padding:\s*13px 14px 16px;/s);
   assert.match(cartoonCss, /\.rail-scroll\s*\{[^}]*padding:\s*12px 14px 16px;/s);

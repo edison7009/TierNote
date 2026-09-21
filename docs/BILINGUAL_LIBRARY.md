@@ -29,7 +29,16 @@ translation silently changing personal records.
   boundaries.
 - Do not strengthen causal language or add claims absent from the source.
 - Keep product names, study names, and scientific terminology traceable to the original.
+- English citations and legal terminology may retain an official Chinese name inside otherwise
+  English prose. A complete Han-only line is still treated as untranslated content.
 - Update both members of a maintained pair when starter content changes.
+
+## Evidence life guide
+
+The 32 numbered files in `starter-knowledge/dossiers/` are one maintained set. Keep their
+`how-to-live-better-NN` IDs and Chinese canonical filenames stable when refreshing the content.
+The upstream repositories and pinned revisions are recorded in `CODEX_HANDOFF.md`; repository
+navigation and attribution banners are intentionally not part of the reader-facing notes.
 
 ## Retrieval
 

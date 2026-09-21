@@ -22,10 +22,13 @@ coding agent，不绑定昂贵模型，以完成笔记治理任务为优先，�
 TierNote 使用统一的本地资料目录；v0.1.8 数据会在启动时迁移到这里：
 
 ```text
-Windows  %USERPROFILE%/.tiernote/我的笔记(演示)
-macOS    ~/.tiernote/我的笔记(演示)
-Linux    ~/.tiernote/我的笔记(演示)
+Windows  %USERPROFILE%/.tiernote/高效人生指南
+macOS    ~/.tiernote/高效人生指南
+Linux    ~/.tiernote/高效人生指南
 ```
+
+On a first launch whose system language is not Chinese, the managed library directory is named
+`The Best-Value Life Guide` instead. Only the matching language edition is seeded as user data.
 
 首次启动由应用创建目录和入门内容。`starter-knowledge/` 只包含公开的
 结构示例、用户资料空模板和通用安全边界。

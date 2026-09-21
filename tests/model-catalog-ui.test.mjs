@@ -104,10 +104,9 @@ test('composer selections reach the actual model request', () => {
   assert.match(streamSource, /body\["output_config"\]/);
 });
 
-test('custom models never inherit guessed or catalog pricing', () => {
-  assert.match(appSource, /const catalogModel = getCatalogModel\(catalog, config\.providerId, config\.model\)/);
-  assert.match(appSource, /if \(config\.customModels\.includes\(config\.model\) \|\| !catalogModel\) return null/);
-  assert.match(appSource, /const cost = catalogModel\.cost/);
+test('composer does not infer or display request pricing', () => {
+  assert.doesNotMatch(appSource, /estimateModelCost|currencySymbol|costLabel/);
+  assert.doesNotMatch(appSource, /usage\.cacheHitTokens \* prices\.cacheHit/);
 });
 
 test('AI entry points reject incomplete provider configuration before invoking Rust', () => {
