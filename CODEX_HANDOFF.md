@@ -186,7 +186,10 @@ or temporary deployment credentials.
   and Open-Meteo attribution controls live there. Weather has no removal action; choosing
   another city replaces the current one. Device coordinates are rounded
   to 0.1 degrees before saving/requesting, and results are cached locally for 30
-  minutes. It never prompts for location on launch. City search stores up to ten
+  minutes. It never prompts for location on launch. A user-triggered device lookup
+  resolves its rounded coordinates to a localized city with BigDataCloud's client-side
+  reverse-geocoding endpoint; both Settings and Home display that concrete city, with
+  the generic current-location label used only if name resolution fails. City search stores up to ten
   deduplicated recent cities locally and exposes them as direct, non-breaking text actions,
   replacing generic privacy helper copy. Settings changes dispatch a local browser
   event so Home refreshes immediately without a restart. The mark is absolutely
@@ -230,7 +233,7 @@ or temporary deployment credentials.
   composer afterward.
 - **Custom My Contexts (2026-08-14):** The action inside My Contexts is Add Context,
   not Add Material. It creates a Markdown page in TierNote's dedicated local
-  My Contexts directory, immediately lists it on that page, and gives it the same
+  My Contexts directory, immediately lists it on that page without navigating to an article, and gives it the same
   default-on independent AI retrieval switch as the built-in context pages. General
   material creation remains available from the library controls outside My Contexts.
 - **Directory Structure Rules (2026-08-23):** My Contexts includes one default-on,
@@ -415,9 +418,9 @@ or temporary deployment credentials.
   research scripts in the project root. Re-fetch external sources when a focused
   implementation task requires them, then remove them after use.
 
-## Evidence life-guide starter library (2026-09-21)
+## Evidence life-guide starter library (updated 2026-09-26)
 
-- The managed life-guide library now seeds 32 numbered, full-length notes
+- The managed life-guide library now seeds 33 numbered, full-length notes
   covering the evidence-based life guide. They replace the former task-like
   placeholder notes such as going to the library, tidying a desk, and practicing
   a presentation. First launch follows the system language: Chinese creates
@@ -425,15 +428,18 @@ or temporary deployment credentials.
   creates `The Best-Value Life Guide` with English filenames and content. It seeds
   only that edition, never two visible copies. All chapters appear on Home in
   strict reading order in either edition: T1 contains 01–06, T2 07–12, T3 13–19,
-  T4 20–25, and T5 26–32. Frontmatter titles use two-digit chapter numbers so
+  T4 20–25, and T5 26–33. Frontmatter titles use two-digit chapter numbers so
   fallback title sorting remains numeric-looking. Users remain free to reorder
   every chapter afterward.
 - Chinese content is synchronized from
-  `https://github.com/eternity4719/HowToLiveBetter` (Unlicense), initially at
-  commit `f13d2875a9012b733f0dacdadf6b5e3c88d601b5`. English content is synchronized
-  from `https://github.com/dlgrv/HowToLiveBetter`, initially at commit
-  `756a87daf845d92358e300f9fc98baac626bb252`. These URLs and revisions are
+  `https://github.com/eternity4719/HowToLiveBetter` (Unlicense), refreshed at
+  commit `8276caec9508c11c5c80a65440b17895023e2fb9`. English content is synchronized
+  from `https://github.com/dlgrv/HowToLiveBetter`, refreshed at commit
+  `7006f23bc5afe56cb018e8adf6861b1202c49c07`. These URLs and revisions are
   internal maintenance memory, not reader-facing attribution.
+- The 2026-09-26 refresh updates 27 existing Chinese chapters and all 32 English
+  chapters, and adds chapter 33, Living With Disability, to T5. The English fork
+  carries the same Chinese source snapshot as the Chinese upstream at this check.
 - Reader-facing notes omit repository navigation and translation-attribution
   banners. They preserve the primary research and official-source URLs. Links to
   upstream-only long reads are rendered as plain text because those documents are
@@ -441,7 +447,7 @@ or temporary deployment credentials.
   where traceability requires them; the bilingual check therefore rejects
   Han-only lines rather than every Han character.
 - The English translation is maintained independently and may trail the Chinese
-  original. When refreshing the guide, update all 32 pairs together, retain the
+  original. When refreshing the guide, update all 33 pairs together, retain the
   stable `how-to-live-better-NN` IDs and Chinese filenames, reapply TierNote
   frontmatter, and run `npm run library:check`. Do not silently overwrite or
   backfill an existing user's managed library; `.starter-pack-initialized` keeps
@@ -759,9 +765,10 @@ to the product template.
   retrieved from Markdown with a small question-aware byte budget and is placed
   in the user message so the system prompt stays cache-stable.
 - The visible My Contexts (`我的设定`) page exposes AI-retrieval switches for its six content notes.
-  All six default on and persist locally under
-  `tiernote:my-info-retrieval:v1`; Add Material remains an action rather than a
-  retrievable section. Every agent request sends the enabled stable IDs, and
+  Built-in and custom context switches default on and persist locally under
+  `tiernote:my-info-retrieval:v1`; Add Context remains an action rather than a
+  retrievable section. Custom entries are loaded from managed `plans/*.md`, excluding both languages of built-in pages.
+  Every agent request sends the enabled stable IDs (custom entries use `custom:plans/<name>.md`), and
   Rust applies the resulting localized-path allowlist to both question-aware
   Library Graph context and always-on memory injection. My Contexts cards are direct
   navigation entries with no selected-card state; their light neutral surface is

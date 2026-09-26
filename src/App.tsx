@@ -212,6 +212,7 @@ import { getTierInsertionIndex } from './tierDropTarget';
 import { defaultPaneSizes, normalizePaneSizes, type PaneSizes } from './paneSizes';
 import {
   enabledMyInfoSections,
+  isCustomMyInfoSection,
   MY_PRIORITIES_RETRIEVAL_KEY,
   MY_INFO_RETRIEVAL_KEY,
   parseMyInfoRetrieval,
@@ -550,13 +551,13 @@ function bindAutoHideScrollbar(
   };
 }
 
-function useAutoHideScrollbar<T extends HTMLElement>(persistent = false): React.RefObject<T> {
+function useAutoHideScrollbar<T extends HTMLElement>(persistent = false, enabled = true): React.RefObject<T> {
   const ref = useRef<T>(null);
   useEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    if (!enabled || !element) return;
     return bindAutoHideScrollbar(element, 450, false, 0, persistent);
-  }, [persistent]);
+  }, [persistent, enabled]);
   return ref;
 }
 
@@ -1551,6 +1552,7 @@ function App() {
   const [myInfoRetrieval, setMyInfoRetrieval] = useState<MyInfoRetrievalState>(() =>
     parseMyInfoRetrieval(readStorageValue(MY_INFO_RETRIEVAL_KEY)),
   );
+  const [customContexts, setCustomContexts] = useState<DirectoryEntry[]>([]);
   const [includePriorities, setIncludePriorities] = useStoredState<boolean>(
     MY_PRIORITIES_RETRIEVAL_KEY,
     true,
@@ -1640,7 +1642,7 @@ function App() {
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general');
   const [transcriptionSettingsTab, setTranscriptionSettingsTab] = useState<TranscriptionMode>('api');
   const [captureGuideOpen, setCaptureGuideOpen] = useState(false);
-  const [addMaterialOpen, setAddMaterialOpen] = useState(false);
+  const [addContextOpen, setAddContextOpen] = useState(false);
   const [librarySearchOpen, setLibrarySearchOpen] = useState(false);
   const [treeRefresh, setTreeRefresh] = useState(0);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -1662,9 +1664,26 @@ function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [resizingPane, setResizingPane] = useState<ResizeSide | null>(null);
   const chatComposerRef = useRef<HTMLTextAreaElement>(null);
-  const contentScrollRef = useAutoHideScrollbar<HTMLDivElement>(true);
+  const contentScrollRef = useAutoHideScrollbar<HTMLDivElement>(true, !settingsOpen);
   const navigationHistoryRef = useRef(createNavigationHistory<NavigationLocation>());
   const [, setNavigationHistoryVersion] = useState(0);
+
+  useEffect(() => {
+    if (!library.myInfoRoot || loadingLibrary) return;
+    let alive = true;
+    const builtInPaths = new Set(Object.values(PLAN_SECTION_FILES).flatMap((path) => [path, path.replace(/\.md$/, '.en.md')]));
+    listDirectory(library.myInfoRoot, 'plans')
+      .then((entries) => {
+        if (alive) setCustomContexts(entries.filter((entry) =>
+          !entry.isDir && entry.isMarkdown && !builtInPaths.has(entry.relativePath)
+          && isCustomMyInfoSection(`custom:${entry.relativePath}`),
+        ));
+      })
+      .catch((error) => {
+        if (alive) setToast({ message: String(error), kind: 'status' });
+      });
+    return () => { alive = false; };
+  }, [library.myInfoRoot, loadingLibrary, view, treeRefresh]);
 
   const t = (key: TranslationKey) => translate(locale, key);
   const modelConfig = getActiveModelConfig(modelSettings);
@@ -2195,7 +2214,7 @@ function App() {
       if (generation !== libraryGenerationRef.current) return;
       setNoteMarkdown(content);
       setTreeRefresh((current) => current + 1);
-      const snapshot = await loadLibrary(root || undefined, locale);
+      const snapshot = await loadLibrary(libraryRootRef.current || library.root || undefined, locale);
       if (generation !== libraryGenerationRef.current) return;
       setLibrary(snapshot);
       if (!options.quiet) {
@@ -2286,7 +2305,7 @@ function App() {
       if (generation !== libraryGenerationRef.current) return;
       setToast({ message: t('noteDeleted'), kind: 'status' });
       goBack();
-      const snapshot = await loadLibrary(root || undefined, locale);
+      const snapshot = await loadLibrary(libraryRootRef.current || library.root || undefined, locale);
       if (generation !== libraryGenerationRef.current) return;
       setLibrary(snapshot);
     } catch (error) {
@@ -2469,15 +2488,15 @@ function App() {
     });
   };
 
-  const handleCreateMaterial = async (name: string, icon: string) => {
-    const root = libraryRootRef.current || library.root;
+  const handleCreateContext = async (name: string, icon: string) => {
+    const root = library.myInfoRoot;
     try {
-      const created = await createNote(root, '', name, icon);
+      const created = await createNote(root, 'plans', name, icon);
+      setCustomContexts((current) => [...current, { name: created.slice(6), relativePath: created, isDir: false, isMarkdown: true, icon }]);
       setTreeRefresh((current) => current + 1);
-      setAddMaterialOpen(false);
-      openFileNote(created);
+      setAddContextOpen(false);
       setToast({
-        message: `${t('addMaterialCreate')}${locale === 'zh' ? '：' : ': '}${name}`,
+        message: `${t('addContextCreate')}${locale === 'zh' ? '：' : ': '}${name}`,
         kind: 'status',
       });
     } catch (error) {
@@ -2557,7 +2576,11 @@ function App() {
       });
   };
 
-  const openPlanSection = (section: PlanSection) => {
+  const openPlanSection = (section: PlanSection | MyInfoSectionId) => {
+    if (isCustomMyInfoSection(section)) {
+      openFileNote(section.slice(7), true, 'myInfo');
+      return;
+    }
     if (section === 'log') {
       navigate('log');
       return;
@@ -2567,7 +2590,7 @@ function App() {
 
   const toggleMyInfoRetrieval = (section: MyInfoSectionId) => {
     setMyInfoRetrieval((current) => {
-      const next = { ...current, [section]: !current[section] };
+      const next = { ...current, [section]: current[section] === false };
       try {
         writeStorageValue(MY_INFO_RETRIEVAL_KEY, JSON.stringify(next));
       } catch {
@@ -3114,7 +3137,7 @@ function App() {
         noteSummary: selectedContextPaths.length > 0 || !implicitContextEnabled
           ? undefined
           : noteSummary?.text,
-        enabledMyInfoSections: enabledMyInfoSections(myInfoRetrieval),
+        enabledMyInfoSections: enabledMyInfoSections(myInfoRetrieval, customContexts.map((entry) => entry.relativePath)),
         includePriorities,
         currentPage: selectedContextPaths.length > 0 || !implicitContextEnabled
           ? undefined
@@ -3482,13 +3505,14 @@ function App() {
                 <PlanView
                   locale={locale}
                   retrievalState={myInfoRetrieval}
+                  customContexts={customContexts}
                   onSection={openPlanSection}
                   onToggleRetrieval={toggleMyInfoRetrieval}
                   onBack={goBack}
                   onHome={() => navigate('home')}
                   includePriorities={includePriorities}
                   onTogglePriorities={() => setIncludePriorities(!includePriorities)}
-                  onAdd={() => setAddMaterialOpen(true)}
+                  onAdd={() => setAddContextOpen(true)}
                   t={t}
                 />
               )}
@@ -3647,12 +3671,12 @@ function App() {
         />
       )}
 
-      {addMaterialOpen && (
-        <AddMaterialDialog
+      {addContextOpen && (
+        <AddContextDialog
           locale={locale}
           t={t}
-          onClose={() => setAddMaterialOpen(false)}
-          onCreate={handleCreateMaterial}
+          onClose={() => setAddContextOpen(false)}
+          onCreate={handleCreateContext}
         />
       )}
 
@@ -7973,6 +7997,7 @@ function HealthLogPanel({ locale }: { locale: Locale }) {
 
 function PlanView({
   locale,
+  customContexts,
   retrievalState,
   onSection,
   onToggleRetrieval,
@@ -7984,8 +8009,9 @@ function PlanView({
   t,
 }: {
   locale: Locale;
+  customContexts: DirectoryEntry[];
   retrievalState: MyInfoRetrievalState;
-  onSection: (section: PlanSection) => void;
+  onSection: (section: PlanSection | MyInfoSectionId) => void;
   onToggleRetrieval: (section: MyInfoSectionId) => void;
   onBack: () => void;
   onHome: () => void;
@@ -7994,7 +8020,13 @@ function PlanView({
   onAdd: () => void;
   t: (key: TranslationKey) => string;
 }) {
-  const sections = getPlanSections(locale);
+  const sections = [...getPlanSections(locale), ...customContexts.map((entry) => ({
+    id: `custom:${entry.relativePath}` as MyInfoSectionId,
+    title: entry.name.replace(/\.md$/i, ''),
+    description: locale === 'zh' ? '自定义设定' : 'Custom context',
+    icon: NOTE_ICONS[entry.icon || 'filetext'] || NOTE_ICONS.filetext,
+    accent: 'var(--tertiary-surface)',
+  }))];
 
   return (
     <div className="page plan-view">
@@ -8033,8 +8065,8 @@ function PlanView({
             <FilePlus2 size={17} />
           </span>
           <span>
-            <strong>{t('addMaterial')}</strong>
-            <small>{t('addMaterialCreateSub')}</small>
+            <strong>{t('addContext')}</strong>
+            <small>{t('addContextCreateSub')}</small>
           </span>
         </button>
         {sections.map((section) => (
@@ -8059,7 +8091,7 @@ function PlanView({
               type="button"
               className="plan-retrieval-switch"
               role="switch"
-              aria-checked={retrievalState[section.id]}
+              aria-checked={retrievalState[section.id] !== false}
               aria-label={
                 locale === 'zh'
                   ? `AI 检索：${section.title}`
@@ -9790,7 +9822,7 @@ function SettingsPage({
   );
 }
 
-function AddMaterialDialog({
+function AddContextDialog({
   locale,
   t,
   onClose,
@@ -9799,7 +9831,7 @@ function AddMaterialDialog({
   locale: Locale;
   t: (key: TranslationKey) => string;
   onClose: () => void;
-  onCreate: (name: string, icon: string) => void;
+  onCreate: (name: string, icon: string) => Promise<void>;
 }) {
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('filetext');
@@ -9844,11 +9876,15 @@ function AddMaterialDialog({
     setIconPickerOpen(true);
   };
 
-  const submit = () => {
+  const submit = async () => {
     const clean = name.trim();
     if (!clean || busy) return;
     setBusy(true);
-    onCreate(clean, icon);
+    try {
+      await onCreate(clean, icon);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -9861,7 +9897,7 @@ function AddMaterialDialog({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <DialogHeader
-          title={t('addMaterial')}
+          title={t('addContext')}
           titleId="add-material-title"
           onClose={onClose}
           closeLabel={locale === 'zh' ? '关闭' : 'Close'}
@@ -9910,7 +9946,7 @@ function AddMaterialDialog({
               autoFocus
               className="add-material-input"
               value={name}
-              placeholder={locale === 'zh' ? '输入资料名称…' : 'Name…'}
+              placeholder={locale === 'zh' ? '输入设定名称…' : 'Context name…'}
               onChange={(event) => setName(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') submit();
@@ -9928,7 +9964,7 @@ function AddMaterialDialog({
               onClick={submit}
               disabled={!name.trim() || busy}
             >
-              {t('addMaterialCreate')}
+              {t('addContextCreate')}
             </button>
           </div>
         </div>

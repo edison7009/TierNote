@@ -10,7 +10,7 @@ export const MY_INFO_SECTION_IDS = [
   'sleep',
 ] as const;
 
-export type MyInfoSectionId = (typeof MY_INFO_SECTION_IDS)[number];
+export type MyInfoSectionId = (typeof MY_INFO_SECTION_IDS)[number] | `custom:plans/${string}`;
 export type MyInfoRetrievalState = Record<MyInfoSectionId, boolean>;
 
 export const DEFAULT_MY_INFO_RETRIEVAL: MyInfoRetrievalState = {
@@ -28,7 +28,8 @@ export function normalizeMyInfoRetrieval(value: unknown): MyInfoRetrievalState {
   }
   const stored = value as Record<string, unknown>;
   return Object.fromEntries(
-    MY_INFO_SECTION_IDS.map((id) => [id, stored[id] === false ? false : true]),
+    [...MY_INFO_SECTION_IDS, ...Object.keys(stored).filter(isCustomMyInfoSection)]
+      .map((id) => [id, stored[id] === false ? false : true]),
   ) as MyInfoRetrievalState;
 }
 
@@ -41,6 +42,14 @@ export function parseMyInfoRetrieval(value: string | null): MyInfoRetrievalState
   }
 }
 
-export function enabledMyInfoSections(state: MyInfoRetrievalState): MyInfoSectionId[] {
-  return MY_INFO_SECTION_IDS.filter((id) => state[id]);
+export function isCustomMyInfoSection(id: string): id is `custom:plans/${string}` {
+  return /^custom:plans\/[^/\\:]+\.md$/i.test(id) && !id.includes('..');
+}
+
+export function enabledMyInfoSections(
+  state: MyInfoRetrievalState,
+  customPaths: string[] = [],
+): MyInfoSectionId[] {
+  const customIds = customPaths.map((path) => `custom:${path}`).filter(isCustomMyInfoSection);
+  return [...MY_INFO_SECTION_IDS, ...customIds].filter((id) => state[id] !== false);
 }

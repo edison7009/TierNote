@@ -3,9 +3,9 @@ import { Check, LocateFixed, MapPin, RefreshCw, Search } from 'lucide-react';
 import { translate } from '../i18n';
 import type { Locale } from '../types';
 import {
-  deviceWeatherLocation,
   loadRecentWeatherLocations,
   loadWeatherLocation,
+  resolveDeviceWeatherLocation,
   saveRecentWeatherLocation,
   saveWeatherLocation,
   searchWeatherLocations,
@@ -52,13 +52,15 @@ export function WeatherLocationSettings({ locale }: { locale: Locale }) {
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLocating(false);
-        chooseLocation(deviceWeatherLocation(
+      async (position) => {
+        const nextLocation = await resolveDeviceWeatherLocation(
           position.coords.latitude,
           position.coords.longitude,
+          locale,
           translate(locale, 'weatherCurrentLocation'),
-        ));
+        );
+        chooseLocation(nextLocation);
+        setLocating(false);
       },
       () => {
         setLocating(false);

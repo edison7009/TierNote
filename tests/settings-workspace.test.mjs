@@ -18,7 +18,7 @@ test('settings replaces the three-pane workspace instead of opening a modal', ()
 
   const settingsPage = appSource.slice(
     appSource.indexOf('function SettingsPage('),
-    appSource.indexOf('function AddMaterialDialog('),
+    appSource.indexOf('function AddContextDialog('),
   );
   assert.doesNotMatch(settingsPage, /modal-backdrop|role="dialog"|aria-modal/);
   assert.match(styles, /\.settings-page\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;[^}]*grid-row:\s*2;/s);
@@ -27,7 +27,7 @@ test('settings replaces the three-pane workspace instead of opening a modal', ()
 test('settings keeps general, appearance, and model as separate navigation pages', () => {
   const settingsPage = appSource.slice(
     appSource.indexOf('function SettingsPage('),
-    appSource.indexOf('function AddMaterialDialog('),
+    appSource.indexOf('function AddContextDialog('),
   );
   assert.match(appSource, /id:\s*'model'/);
   assert.match(appSource, /id: 'model', label: t\('settingsModel'\), icon: <Box size=\{18\}/);

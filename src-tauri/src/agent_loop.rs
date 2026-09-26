@@ -302,6 +302,12 @@ pub fn create_session_map() -> SharedSessionMap {
 // ── User profile bootstrap (kept from original) ──
 
 fn my_info_section_path(section: &str, locale: &str) -> Option<String> {
+    if let Some(path) = section.strip_prefix("custom:plans/") {
+        return (!path.contains(['/', '\\', ':'])
+            && !path.contains("..")
+            && path.to_ascii_lowercase().ends_with(".md"))
+        .then(|| format!("plans/{path}"));
+    }
     let path = match section {
         "directory" => "plans/directory-structure.md",
         "supplements" => "plans/supplements.md",
@@ -1639,6 +1645,19 @@ mod tests {
 
     #[test]
     fn my_info_section_ids_resolve_to_localized_paths() {
+        assert_eq!(
+            my_info_section_path("custom:plans/写作风格.md", "en").as_deref(),
+            Some("plans/写作风格.md")
+        );
+        for section in [
+            "custom:plans/../secret.md",
+            "custom:plans/a/b.md",
+            "custom:plans/a\\b.md",
+            "custom:plans/a.txt",
+            "custom:plans/C:secret.md",
+        ] {
+            assert_eq!(my_info_section_path(section, "zh"), None);
+        }
         assert_eq!(
             my_info_section_path("directory", "zh").as_deref(),
             Some("plans/directory-structure.md")

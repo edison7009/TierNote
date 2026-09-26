@@ -119,7 +119,10 @@
   Appearance is one continuous grouped surface for theme and color scheme.
   General contains language and generated-file location, followed by a structured
   Weather forecast section with the current-city readout at the header's right,
-  recent cities below, and the current-location action beside city search. Provider attribution belongs in the section's
+  recent cities below, and the current-location action beside city search. A user-triggered
+  device lookup resolves the coordinates to a city name before saving, so both Settings and
+  the Home forecast show a concrete place rather than a generic current-location label.
+  Provider attribution belongs in the section's
   introductory sentence rather than consuming its own row. Weather has no
   removal action; selecting another city replaces the current one.
 - Message settings support only Tencent Weixin and Telegram. Present both as
@@ -163,13 +166,15 @@
   least one model is selected; never render a zero badge. The composer model
   readout must come only from the provider's explicitly selected model list;
   never fall back to a seeded or example model ID.
-- On My Contexts (`我的设定`), use five direct-entry content cards with independent retrieval
+- On My Contexts (`我的设定`), use six built-in direct-entry content cards plus custom contexts with independent retrieval
   switches, all enabled by default. Cards have no selected state: their light
   surface remains `#f1f1f1` during hover and navigation, with a neutral dark-mode
   counterpart. Enabled/context states use iOS blue (`#007aff`) in light mode and
   egg-yolk yellow (`#e7be15`) in dark mode. Reuse that state color for the active
   library multi-select control, selected-file checkmarks, and the removable file
-  context pill in the AI composer. Add Material is an action and has no retrieval switch.
+  context pill in the AI composer. Add Context is an action and has no retrieval switch. It creates a page in the managed
+  My Contexts directory and keeps the context list visible; the new entry has its own
+  default-on retrieval switch and opens for editing by explicit click.
 - Keep the composer in a stable bottom row when chat is active.
 - Present the composer metrics as one compact runtime summary rather than equal
   dashboard columns. Separate metric groups with a low-contrast `|`, join

@@ -21,9 +21,22 @@ test('weather remains opt-in and stores only rounded device coordinates', () => 
   assert.match(settings, /onClick=\{useCurrentLocation\}/);
   assert.doesNotMatch(settings, /useEffect\([^)]*navigator\.geolocation/s);
   assert.match(weather, /Math\.round\(value \* 10\) \/ 10/);
+  assert.match(settings, /resolveDeviceWeatherLocation/);
+  assert.match(weather, /reverse-geocode-client/);
+  assert.match(weather, /result\.city \|\| result\.locality \|\| result\.principalSubdivision/);
+  assert.match(weather, /return \{ \.\.\.cached, location \};/);
   assert.match(weather, /storageKey\('weather-location:v1'\)/);
   assert.match(storage, /STORAGE_PREFIX = 'tiernote:'/);
   assert.match(storage, /const STORAGE_PREFIX = 'tiernote:'/);
+});
+
+test('device location resolves a city before both weather surfaces display it', () => {
+  assert.match(settings, /await resolveDeviceWeatherLocation\([\s\S]*position\.coords\.latitude,[\s\S]*position\.coords\.longitude,[\s\S]*locale/s);
+  assert.match(settings, /chooseLocation\(nextLocation\)/);
+  assert.match(component, /locationLabel\(snapshot\.location\)/);
+  assert.match(settings, /locationLabel\(location\)/);
+  assert.match(i18n, /定位城市来源 BigDataCloud/);
+  assert.match(i18n, /location names from BigDataCloud/);
 });
 
 test('weather keeps a local, deduplicated recent-city history', () => {
@@ -41,7 +54,7 @@ test('weather data is cached and visibly attributed in General settings', () => 
   assert.match(component, /const cached = loadCachedWeather\(nextLocation\);\s*setSnapshot\(cached\);/s);
   assert.doesNotMatch(component, /if \(cached\) setSnapshot\(cached\)/);
   assert.doesNotMatch(component, /天气数据 · Open-Meteo|open-meteo\.com/);
-  assert.match(i18n, /显示在首页天气预报，数据来源 Open-Meteo/);
+  assert.match(i18n, /天气数据来源 Open-Meteo，定位城市来源 BigDataCloud/);
   assert.doesNotMatch(settings, /openExternalUrl|open-meteo\.com/);
   assert.doesNotMatch(settings, /settings-weather-attribution|settings-weather-footer/);
 });

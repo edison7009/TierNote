@@ -129,7 +129,7 @@ export function loadCachedWeather(location: WeatherLocation): WeatherSnapshot | 
     ) {
       return null;
     }
-    return cached;
+    return { ...cached, location };
   } catch {
     return null;
   }
@@ -314,4 +314,43 @@ export function deviceWeatherLocation(
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     source: 'device',
   };
+}
+
+export async function resolveDeviceWeatherLocation(
+  latitude: number,
+  longitude: number,
+  locale: 'zh' | 'en',
+  fallbackName: string,
+): Promise<WeatherLocation> {
+  const fallback = deviceWeatherLocation(latitude, longitude, fallbackName);
+  const params = new URLSearchParams({
+    latitude: String(fallback.latitude),
+    longitude: String(fallback.longitude),
+    localityLanguage: locale,
+  });
+  try {
+    const response = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?${params}`,
+    );
+    if (!response.ok) return fallback;
+    const result = (await response.json()) as Record<string, unknown>;
+    const resolvedName = result.city || result.locality || result.principalSubdivision;
+    if (typeof resolvedName !== 'string') return fallback;
+    const name = normalizeWeatherLocationName(resolvedName);
+    if (!name) return fallback;
+    const region = typeof result.principalSubdivision === 'string'
+      ? normalizeWeatherLocationName(result.principalSubdivision)
+      : undefined;
+    const country = typeof result.countryName === 'string'
+      ? normalizeWeatherLocationName(result.countryName)
+      : undefined;
+    return {
+      ...fallback,
+      name,
+      region: region && region !== name ? region : undefined,
+      country: country || undefined,
+    };
+  } catch {
+    return fallback;
+  }
 }

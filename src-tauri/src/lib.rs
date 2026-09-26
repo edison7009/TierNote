@@ -1912,6 +1912,11 @@ const DEMO_NOTES: &[(&str, &str)] = &[
     ),
     ("32-出国留学.md", "dossiers/32-出国留学.md"),
     ("32-出国留学.en.md", "dossiers/32-出国留学.en.md"),
+    ("33-残疾之后怎么活.md", "dossiers/33-残疾之后怎么活.md"),
+    (
+        "33-残疾之后怎么活.en.md",
+        "dossiers/33-残疾之后怎么活.en.md",
+    ),
 ];
 
 const ENGLISH_DEMO_FILE_NAMES: &[&str] = &[
@@ -1947,6 +1952,7 @@ const ENGLISH_DEMO_FILE_NAMES: &[&str] = &[
     "30-Children Once They Start School.md",
     "31-What Roads Are Open After Eighteen.md",
     "32-Studying Abroad.md",
+    "33-Living With Disability.md",
 ];
 
 const MY_INFO_PLAN_FILES: &[&str] = &[
@@ -5280,17 +5286,17 @@ mod tests {
     }
 
     #[test]
-    fn localized_life_guide_seeds_one_32_note_tiered_edition() {
+    fn localized_life_guide_seeds_one_33_note_tiered_edition() {
         assert!(default_knowledge_root("zh").ends_with("高效人生指南"));
         assert!(default_knowledge_root("en").ends_with("The Best-Value Life Guide"));
-        assert_eq!(DEMO_NOTES.len(), 64);
-        assert_eq!(ENGLISH_DEMO_FILE_NAMES.len(), 32);
+        assert_eq!(DEMO_NOTES.len(), 66);
+        assert_eq!(ENGLISH_DEMO_FILE_NAMES.len(), 33);
         for locale in ["zh", "en"] {
             let root = temp_fixture(&format!("life-guide-{locale}"));
             ensure_demo_library(&root, locale).expect("life guide should initialize");
-            assert_eq!(count_markdown_files(&root), 32);
+            assert_eq!(count_markdown_files(&root), 33);
             let priorities = load_priorities(&root, locale);
-            assert_eq!(priorities.len(), 32);
+            assert_eq!(priorities.len(), 33);
             for note in &priorities {
                 let markdown = fs::read_to_string(root.join(&note.file_path))
                     .expect("seeded note should be readable");
@@ -5303,7 +5309,7 @@ mod tests {
             assert_eq!(
                 ["T1", "T2", "T3", "T4", "T5"]
                     .map(|tier| priorities.iter().filter(|note| note.tier == tier).count()),
-                [6, 6, 7, 6, 7]
+                [6, 6, 7, 6, 8]
             );
             assert_eq!(
                 priorities
@@ -5315,7 +5321,7 @@ mod tests {
                             .expect("starter title should begin with its chapter number")
                     })
                     .collect::<Vec<_>>(),
-                (1..=32).collect::<Vec<_>>()
+                (1..=33).collect::<Vec<_>>()
             );
             if locale == "en" {
                 assert!(root.join(ENGLISH_DEMO_FILE_NAMES[0]).is_file());

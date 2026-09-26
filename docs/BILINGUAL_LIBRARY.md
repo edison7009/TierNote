@@ -35,7 +35,7 @@ translation silently changing personal records.
 
 ## Evidence life guide
 
-The 32 numbered files in `starter-knowledge/dossiers/` are one maintained set. Keep their
+The 33 numbered files in `starter-knowledge/dossiers/` are one maintained set. Keep their
 `how-to-live-better-NN` IDs and Chinese canonical filenames stable when refreshing the content.
 The upstream repositories and pinned revisions are recorded in `CODEX_HANDOFF.md`; repository
 navigation and attribution banners are intentionally not part of the reader-facing notes.
